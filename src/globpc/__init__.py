@@ -34,12 +34,14 @@ from .prediction import (
     stoch_pred_mats,
     stoch_pred_update_mats,
 )
+from .simulation import SimResults, simulate, to_dataframe
 
 __all__ = [
     "GlobPC",
     "GlobPCParams",
     "GlobPCState",
     "SSArrays",
+    "SimResults",
     "StepInfo",
     "SubController",
     "as_ss_arrays",
@@ -54,10 +56,12 @@ __all__ = [
     "pred_mats",
     "ref_pred_mats",
     "ss_scale",
+    "simulate",
     "ss_series",
     "static_gain",
     "stoch_pred_mats",
     "stoch_pred_update_mats",
+    "to_dataframe",
     "unconstrained_gains",
     "weight_matrix",
 ]

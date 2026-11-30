@@ -15,8 +15,11 @@ functions (``globpc_compute``, ``globpc_update``) of the parameters
 and state, which are NamedTuples of arrays. The ``GlobPC`` class holds
 them and provides the methods ``compute``, ``update`` and ``step``.
 
-All signals inside the pure functions are deviations from the operating
-points u_op, y_op and d_op.
+All signals inside the pure functions are scaled deviations from the
+operating points: for example y_s = (y - y_op) / y_scale, and likewise
+for u, d and the setpoints. The weights Psi and Lam apply to the scaled
+variables. The models are converted to scaled units once, when the
+parameters are built.
 """
 
 import warnings
@@ -111,6 +114,9 @@ class GlobPCParams(NamedTuple):
     u_op: np.ndarray
     y_op: np.ndarray
     d_op: np.ndarray
+    u_scale: np.ndarray
+    y_scale: np.ndarray
+    d_scale: np.ndarray
     dt: float | None
 
 
@@ -143,8 +149,9 @@ class GlobPCState(NamedTuple):
 
 
 class StepInfo(NamedTuple):
-    """Signals calculated by ``globpc_compute`` at time k (deviations),
-    needed by ``globpc_update`` and useful for monitoring."""
+    """Signals calculated by ``globpc_compute`` at time k (scaled
+    deviation variables), needed by ``globpc_update`` and useful for
+    monitoring."""
 
     u: np.ndarray
     u_T: np.ndarray
@@ -192,7 +199,7 @@ def _check_dt(models):
     return dts.pop() if dts else None
 
 
-def _ref_model(G_ref, ny, dt):
+def _ref_model(G_ref, ny, dt, y_scale):
     if G_ref is None:
         return static_gain(np.eye(ny), dt)
     G = as_ss_arrays(G_ref)
@@ -201,7 +208,34 @@ def _ref_model(G_ref, ny, dt):
             f"reference models must have {ny} inputs and outputs, got "
             f"{G.nu} inputs and {G.ny} outputs"
         )
-    return G
+    return _scale_model(G, y_scale, y_scale)
+
+
+def _vector(v, n, default, name):
+    """A vector of length n from None (default), a scalar or a
+    sequence."""
+    if v is None:
+        return np.full(n, float(default))
+    v = np.asarray(v, dtype=float)
+    if v.ndim > 1 or v.size not in (1, n):
+        raise ValueError(f"{name} must be a scalar or have length {n}")
+    return np.broadcast_to(v.reshape(-1), (n,)).copy()
+
+
+def _scale_model(G, in_scale, out_scale):
+    """The model G in scaled units: input v = in_scale * v_s and output
+    y_s = y / out_scale."""
+    S_in = np.diag(in_scale)
+    S_out_inv = np.diag(1.0 / out_scale)
+    return SSArrays(
+        G.A, G.B @ S_in, S_out_inv @ G.C, S_out_inv @ G.D @ S_in, G.dt
+    )
+
+
+def _scaled(v, shape, op, scale):
+    """Scaled deviation (v - op) / scale of a signal, or of a sequence of
+    values with one row per time step."""
+    return (np.asarray(v, dtype=float).reshape(shape) - op) / scale
 
 
 def globpc_params(
@@ -214,6 +248,9 @@ def globpc_params(
     u_op=None,
     y_op=None,
     d_op=None,
+    u_scale=None,
+    y_scale=None,
+    d_scale=None,
 ):
     """Precompute the parameters of a GlobPC controller.
 
@@ -247,24 +284,42 @@ def globpc_params(
         raise ValueError("C_F needs a measured disturbance model G_F")
     nd = 0 if G_F is None else G_F.nu
 
+    # Operating points and scale factors
+    u_op = _vector(u_op, nu, 0.0, "u_op")
+    y_op = _vector(y_op, ny, 0.0, "y_op")
+    d_op = _vector(d_op, nd, 0.0, "d_op")
+    u_scale = _vector(u_scale, nu, 1.0, "u_scale")
+    y_scale = _vector(y_scale, ny, 1.0, "y_scale")
+    d_scale = _vector(d_scale, nd, 1.0, "d_scale")
+    for name, v in (("u", u_scale), ("y", y_scale), ("d", d_scale)):
+        if np.any(v <= 0):
+            raise ValueError(f"{name}_scale must be positive")
+
+    # Models in scaled units. G_R and the reference models keep their
+    # dynamics: S_y^-1 G S_y
+    G_T = _scale_model(G_T, u_scale, y_scale)
+    if G_F is not None:
+        G_F = _scale_model(G_F, d_scale, y_scale)
+    if G_R is not None:
+        G_R = _scale_model(G_R, y_scale, y_scale)
+
     T = F = R = None
     G_RR = None
     if C_T is not None:
-        G_RT = _ref_model(C_T.G_ref, ny, dt)
+        G_RT = _ref_model(C_T.G_ref, ny, dt, y_scale)
         T = _sub_params(C_T, G_T, G_RT)
     if C_F is not None:
-        G_RF = _ref_model(C_F.G_ref, ny, dt)
+        G_RF = _ref_model(C_F.G_ref, ny, dt, y_scale)
         F = _sub_params(C_F, G_T, ss_series(ss_scale(G_F, -1.0), G_RF))
     if C_R is not None:
-        G_RR = _ref_model(C_R.G_ref, ny, dt)
-        R = _sub_params(
-            C_R, G_T, ss_series(ss_scale(G_R, -1.0), G_RR), stochastic=True
-        )
-
-    def op(v, n):
-        return np.zeros(n) if v is None else np.broadcast_to(
-            np.asarray(v, dtype=float), (n,)
-        ).copy()
+        G_RR = _ref_model(C_R.G_ref, ny, dt, y_scale)
+        G_RRR = ss_series(ss_scale(G_R, -1.0), G_RR)
+        if np.linalg.matrix_rank(G_RRR.D) < ny:
+            raise ValueError(
+                "G_R and the regulation reference model G_RR must be "
+                "biproper (invertible D), for the stochastic predictor"
+            )
+        R = _sub_params(C_R, G_T, G_RRR, stochastic=True)
 
     return GlobPCParams(
         G_T,
@@ -273,9 +328,12 @@ def globpc_params(
         T,
         F,
         R,
-        op(u_op, nu),
-        op(y_op, ny),
-        op(d_op, nd),
+        u_op,
+        y_op,
+        d_op,
+        u_scale,
+        y_scale,
+        d_scale,
         dt,
     )
 
@@ -332,17 +390,17 @@ def globpc_compute(
 
     Returns:
         u (np.ndarray): Control action u(k), shape (nu,).
-        info (StepInfo): Signals at time k (deviation variables).
+        info (StepInfo): Signals at time k (scaled deviation variables).
     """
-    G_T, G_F = params.G_T, params.G_F
+    p = params
+    G_T, G_F = p.G_T, p.G_F
     nu, ny = G_T.nu, G_T.ny
-    y = np.asarray(y, dtype=float).reshape(ny) - params.y_op
-    w = params.y_op if w is None else np.asarray(w, dtype=float)
-    w = w.reshape(ny) - params.y_op
+    y = _scaled(y, ny, p.y_op, p.y_scale)
+    w = np.zeros(ny) if w is None else _scaled(w, ny, p.y_op, p.y_scale)
     if G_F is not None:
         if d is None:
             raise ValueError("d is required when there is a model G_F")
-        d = np.asarray(d, dtype=float).reshape(G_F.nu) - params.d_op
+        d = _scaled(d, G_F.nu, p.d_op, p.d_scale)
     else:
         d = np.zeros(0)
     zero_u = np.zeros(nu)
@@ -361,7 +419,7 @@ def globpc_compute(
     if params.T is not None:
         T = params.T
         wf = None if w_future is None else (
-            np.asarray(w_future, dtype=float).reshape(-1, ny) - params.y_op
+            _scaled(w_future, (-1, ny), p.y_op, p.y_scale)
         )
         R_T = T.M @ state.x_RT + T.N @ future_sequence(w, T.Hp, wf)
         u_T = _solve(T, R_T, state.x_TT, state.u_T)
@@ -371,8 +429,7 @@ def globpc_compute(
     if params.F is not None:
         F = params.F
         df = None if d_future is None else (
-            np.asarray(d_future, dtype=float).reshape(-1, G_F.nu)
-            - params.d_op
+            _scaled(d_future, (-1, G_F.nu), p.d_op, p.d_scale)
         )
         R_F = F.M @ state.x_RF + F.N @ future_sequence(d, F.Hp, df)
         u_F = _solve(F, R_F, state.x_TF, state.u_F)
@@ -390,7 +447,7 @@ def globpc_compute(
 
     u = u_T + u_F + u_R
     info = StepInfo(u, u_T, u_F, u_R, y_T, y_F, y_R, w, d, w_R, r_R)
-    return u + params.u_op, info
+    return p.u_op + p.u_scale * u, info
 
 
 def globpc_update(params, state, info, u_applied=None):
@@ -413,7 +470,7 @@ def globpc_update(params, state, info, u_applied=None):
     G_T, G_F = params.G_T, params.G_F
     u = info.u
     if u_applied is not None:
-        u = np.asarray(u_applied, dtype=float).reshape(G_T.nu) - params.u_op
+        u = _scaled(u_applied, G_T.nu, params.u_op, params.u_scale)
     u_T, u_F, u_R = info.u_T, info.u_F, info.u_R
     diff = u - (u_T + u_F + u_R)
     if params.R is not None:
@@ -470,6 +527,9 @@ class GlobPC:
         C_R (SubController, optional): Regulation controller. Without
             it, unmeasured disturbances are not rejected.
         u_op, y_op, d_op (array, optional): Operating points. Default 0.
+        u_scale, y_scale, d_scale (array, optional): Scale factors, e.g.
+            the spans of the variables. The weights psi and lam apply to
+            the scaled variables (v - v_op) / v_scale. Default 1.
 
     Example:
         >>> ctrl = GlobPC(G_T, C_T=SubController(Hp=10, Hc=2, lam=0.1),
@@ -488,10 +548,24 @@ class GlobPC:
         u_op=None,
         y_op=None,
         d_op=None,
+        u_scale=None,
+        y_scale=None,
+        d_scale=None,
     ):
         self.C_T, self.C_F, self.C_R = C_T, C_F, C_R
         self.params = globpc_params(
-            G_T, C_T, G_F, C_F, G_R, C_R, u_op, y_op, d_op
+            G_T,
+            C_T,
+            G_F,
+            C_F,
+            G_R,
+            C_R,
+            u_op,
+            y_op,
+            d_op,
+            u_scale,
+            y_scale,
+            d_scale,
         )
         self.reset()
 

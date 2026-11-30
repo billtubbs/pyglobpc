@@ -24,9 +24,15 @@ Progress:
   weight matrices, gains), `SubController`, `GlobPC` with `compute`,
   `update` (applied-u feedback) and `step`, operating points, model
   helpers (`static_gain`, `integrators`, `ss_series`, `ss_scale`).
-  Closed-loop tests (84 tests passing). Next: scaling, the simulation
-  harness and a first example notebook, then a reference simulation
-  from the course functions in Octave.
+  Closed-loop tests (84 tests passing).
+- 30 Nov 2026: scale factors (u_scale, y_scale, d_scale; models
+  converted to scaled units at construction), a check that G_R and
+  G_RR are biproper, and the simulation harness (`simulate`,
+  `SimResults`, `to_dataframe`) with measured, unmeasured input and
+  output disturbances, measurement noise, lookahead and u limits
+  (91 tests passing). Next: `make_io_plots` and a first example
+  notebook, `as_lti()`, then a reference simulation from the course
+  functions in Octave.
 
 ## Design decisions
 

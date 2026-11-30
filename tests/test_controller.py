@@ -227,6 +227,8 @@ def test_errors():
         SubController(Hp=3, Hc=4)
     with pytest.warns(UserWarning, match="not stable"):
         GlobPC((1.0, 1.0, 1.0, 0.0), C_T=SubController(5, 2))
+    with pytest.raises(ValueError, match="biproper"):
+        GlobPC(G_T, C_R=SubController(5, 2, G_ref=first_order(0.5)))
     ctrl = GlobPC(G_T, C_T=SubController(5, 2))
     with pytest.raises(RuntimeError):
         ctrl.update()
