@@ -20,7 +20,13 @@ Progress:
   `future_sequence`) and the stochastic predictor (`stoch_pred_mats`,
   K and L; `stoch_pred_update_mats`), tested against the course's
   `calcgh.m` in Octave and against simulations (70 tests passing).
-  Next: `SubController` and the unconstrained control law.
+- 30 Nov 2026: unconstrained GlobPC: control law (`law.py`: P, Q,
+  weight matrices, gains), `SubController`, `GlobPC` with `compute`,
+  `update` (applied-u feedback) and `step`, operating points, model
+  helpers (`static_gain`, `integrators`, `ss_series`, `ss_scale`).
+  Closed-loop tests (84 tests passing). Next: scaling, the simulation
+  harness and a first example notebook, then a reference simulation
+  from the course functions in Octave.
 
 ## Design decisions
 

@@ -6,7 +6,27 @@ of Desbiens et al., following the notation of the course notes
 2016). See PLAN.md and NOTATION.md.
 """
 
-from .models import SSArrays, as_ss_arrays, is_stable
+from .controller import (
+    GlobPC,
+    GlobPCParams,
+    GlobPCState,
+    StepInfo,
+    SubController,
+    globpc_compute,
+    globpc_initial_state,
+    globpc_params,
+    globpc_update,
+)
+from .law import delta_mats, unconstrained_gains, weight_matrix
+from .models import (
+    SSArrays,
+    as_ss_arrays,
+    integrators,
+    is_stable,
+    ss_scale,
+    ss_series,
+    static_gain,
+)
 from .prediction import (
     future_sequence,
     pred_mats,
@@ -16,12 +36,28 @@ from .prediction import (
 )
 
 __all__ = [
+    "GlobPC",
+    "GlobPCParams",
+    "GlobPCState",
     "SSArrays",
+    "StepInfo",
+    "SubController",
     "as_ss_arrays",
+    "delta_mats",
     "future_sequence",
+    "globpc_compute",
+    "globpc_initial_state",
+    "globpc_params",
+    "globpc_update",
+    "integrators",
     "is_stable",
     "pred_mats",
     "ref_pred_mats",
+    "ss_scale",
+    "ss_series",
+    "static_gain",
     "stoch_pred_mats",
     "stoch_pred_update_mats",
+    "unconstrained_gains",
+    "weight_matrix",
 ]

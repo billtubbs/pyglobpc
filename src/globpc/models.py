@@ -114,3 +114,72 @@ def is_stable(A, tol=0.0):
     if A.size == 0:
         return True
     return bool(np.all(np.abs(np.linalg.eigvals(A)) < 1.0 - tol))
+
+
+def static_gain(K, dt=None):
+    """State-space model of a static gain y(k) = K u(k), with no states.
+
+    Args:
+        K (array): Gain matrix, shape (ny, nu), or a scalar.
+        dt (float, optional): Sample time.
+
+    Returns:
+        SSArrays: A model with n = 0.
+    """
+    K = np.atleast_2d(np.asarray(K, dtype=float))
+    ny, nu = K.shape
+    return SSArrays(
+        np.zeros((0, 0)), np.zeros((0, nu)), np.zeros((ny, 0)), K, dt
+    )
+
+
+def integrators(ny, dt=None):
+    """The disturbance model 1/(1 - q^-1) on each of ny channels.
+
+    This is DMC's disturbance model: each output disturbance is a random
+    walk (integrated white noise), x(k+1) = x(k) + xi(k),
+    y(k) = x(k) + xi(k).
+
+    Args:
+        ny (int): Number of channels.
+        dt (float, optional): Sample time.
+
+    Returns:
+        SSArrays: A = B = C = D = I, shape (ny, ny).
+    """
+    eye = np.eye(ny)
+    return SSArrays(eye, eye.copy(), eye.copy(), eye.copy(), dt)
+
+
+def ss_series(G1, G2):
+    """Series connection: the output of G1 is the input of G2.
+
+    Args:
+        G1, G2 (SSArrays): Models, with G1.ny == G2.nu.
+
+    Returns:
+        SSArrays: The model of G2 G1, with states [x1, x2].
+    """
+    if G1.ny != G2.nu:
+        raise ValueError(
+            f"G1 has {G1.ny} outputs but G2 has {G2.nu} inputs"
+        )
+    n1, n2 = G1.n, G2.n
+    A = np.block(
+        [
+            [G1.A, np.zeros((n1, n2))],
+            [G2.B @ G1.C, G2.A],
+        ]
+    )
+    B = np.vstack([G1.B, G2.B @ G1.D])
+    C = np.hstack([G2.D @ G1.C, G2.C])
+    D = G2.D @ G1.D
+    return SSArrays(A, B, C, D, G1.dt if G1.dt is not None else G2.dt)
+
+
+def ss_scale(G, k):
+    """Multiply the output of a model by a scalar or matrix k."""
+    k = np.asarray(k, dtype=float)
+    if k.ndim == 0:
+        return SSArrays(G.A, G.B, k * G.C, k * G.D, G.dt)
+    return SSArrays(G.A, G.B, k @ G.C, k @ G.D, G.dt)
