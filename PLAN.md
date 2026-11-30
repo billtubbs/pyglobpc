@@ -15,8 +15,12 @@ Progress:
   `NOTATION.md`, model input (`models.py`) and prediction matrices
   E, F (`prediction.py`), with tests against Octave runs of
   `pred_mats.m` and against simulations (40 tests passing).
-  Next: reference predictors (M_T, N_T, M_F, N_F), stochastic
-  predictor (K_R, L_R), then the unconstrained sub-controllers.
+- 30 Nov 2026: Python design decisions added (below). Reference
+  predictors (`ref_pred_mats`, M and N, with optional lookahead via
+  `future_sequence`) and the stochastic predictor (`stoch_pred_mats`,
+  K and L; `stoch_pred_update_mats`), tested against the course's
+  `calcgh.m` in Octave and against simulations (70 tests passing).
+  Next: `SubController` and the unconstrained control law.
 
 ## Design decisions
 
@@ -45,7 +49,8 @@ Progress:
    - The package augments the plant model, solves the DARE for the
      steady-state Kalman gain K and builds G_R = C(qI − A)⁻¹K + I, which
      gives the same output predictions as a Kalman filter on the
-     augmented model (knowledge base, DO-6.8).
+     augmented model (the filter's innovations form is y = G_T·u + G_R·e,
+     which is the GlobPC structure with ξ = e).
    - G_R is realized with the state z = x̂ − x_T (the correction to the
      open-loop model state), so the state estimates x̂(k|k) = x_T + z are
      available for monitoring, and later for state constraints.
@@ -69,6 +74,83 @@ Progress:
    (model objects), qpsolvers + daqp, pandas and matplotlib (simulation
    results and plots).
 
+## Python design
+
+1. **Pure functions for the calculations, classes for the
+   infrastructure.** The core calculations (prediction matrices,
+   predictors, control laws, the controller step) are pure functions of
+   NumPy arrays in their own modules, with no classes and no hidden
+   state, e.g. `u, new_state = globpc_step(config, state, y, d, w)`. This
+   makes them easy to test and to re-implement later in JAX (or CasADi).
+   Operations that a framework might replace are passed as arguments with
+   NumPy defaults, e.g. `def f(A, b, solve=np.linalg.solve)`.
+
+2. **A few small classes that mirror the diagram.**
+   - `SubController`: tuning of one controller (H_P, H_C, Ψ, Λ and its
+     reference model). Used for C_T, C_F and C_R; passing the same object
+     to more than one slot means shared tuning.
+   - `Constraints`: limits on u and Δu.
+   - `GlobPC`: the whole controller (G_T, G_F, G_R, the sub-controllers,
+     constraints, operating points, scaling). Holds the precomputed
+     matrices and the current state, and calls the pure functions.
+   - `GlobPCState`: everything that changes from one step to the next
+     (states of the internal models and predictors, u(k−1)).
+   Configuration classes are frozen dataclasses, validated in
+   `__post_init__`. No attrs or pydantic.
+
+3. **Everything is given at construction.** The constructor validates the
+   configuration and precomputes the matrices. Variations are made with
+   `dataclasses.replace` and a rebuild. Exception: limit values, which
+   only enter the right-hand side of the QP, can be changed at run time
+   (operators change limits online).
+
+4. **Explicit methods, split as in ModelPredictiveControl.jl.**
+   - `compute(y, d, w, w_bar=None, d_bar=None) → u`: solve for u(k).
+   - `update(u_applied, d)`: advance the internal models with the input
+     actually applied to the plant (after clipping or overrides).
+   - `step(y, d, w)`: both, with u_applied = u, for simulation.
+   No `__call__` (a step changes the controller's state, which a call
+   hides) and no `__getitem__` (unless arrays of controllers are ever
+   needed).
+
+5. **python-control at the interface only.** Models are given as
+   `control.StateSpace` objects or arrays and converted to plain arrays
+   (`SSArrays`); nothing in the inner loop depends on python-control. No
+   subclassing of python-control classes. A later adapter could wrap a
+   controller as a python-control system for `interconnect` simulations.
+
+6. **Array conventions.**
+   - Signals are 1-D arrays, e.g. `y.shape == (ny,)`. NumPy 1-D arrays
+     are neither row nor column vectors.
+   - Model matrices are 2-D arrays, even for SISO models.
+   - Stacked horizon vectors are 1-D and time-major, e.g.
+     `[y(k+1), y(k+2), ..., y(k+Hp)]` with each y of length ny, as in
+     `pred_mats`.
+   - Weights can be given as a vector (the diagonal) or a matrix.
+
+7. **Names.** The mathematics follows the course notation
+   (NOTATION.md). User-facing options use names familiar from MATLAB
+   and ModelPredictiveControl.jl (`Hp`, `Hc`, `umin`, `umax`, `dumax`,
+   `u_op`), without aiming for API compatibility.
+
+8. **Operating points and scaling at the boundary only.** Internally,
+   everything is in scaled deviation variables.
+
+9. **Saving and restoring.** `to_dict()`/`from_dict()` for the
+   configuration (savable as JSON, YAML or `.npz`); `GlobPCState`
+   saved separately so a controller can be restarted without a bump.
+   Not pickle as the main format.
+
+10. **Real-time use and export (later phases).** Precomputed matrices,
+    warm-started QP, run-time limit changes, a QP-failure fallback,
+    holding the last good measurement. Unconstrained GlobPC is a linear
+    time-invariant controller and can be exported as a state-space model
+    to run anywhere; the constrained controller can be exported as its
+    matrices plus a small NumPy + QP runtime.
+
+11. **Style.** Type hints, Google-style docstrings, ruff with 79-character
+    lines. Python >= 3.10.
+
 ## Features
 
 ### Phase 1: core (MIMO shapes throughout, tested on SISO first)
@@ -78,9 +160,9 @@ Progress:
 - Prediction matrices: E, F (from `pred_mats.m`); M_T, N_T and M_F, N_F
   (reference predictors); K_R, L_R (stochastic predictor).
 - Sub-controllers C_T, C_F, C_R, each with H_P, H_C, Ψ, Λ and its
-  reference model; unconstrained solution.
+  reference model; unconstrained solution (course §4.4–4.5).
 - `GlobPC` class holding the internal models and the copies of G_T, with
-  `step(y, d, w) → u`.
+  `compute`, `update` and `step`.
 - Optional lookahead: future setpoints w̄ and future measured
   disturbances d̄. Without them, they are held constant.
 - Operating points u_op, y_op, d_op (deviation variables internally).
@@ -103,9 +185,14 @@ Progress:
 
 - Joint QP with bounds on u and on Δu (Δu is linear in the decision
   variables, so this costs little), over a chosen constraint horizon.
+  The course's constrained GlobPC (§4.6) is the special case with the
+  same horizons and weights for all three controllers, i.e. one cost
+  with the error R_T − (Y_T − R_R − R_F).
 - Shared-tuning option.
 - Priority weights between J_T, J_F and J_R, which matter only when a
-  constraint is active (knowledge base, DO-7.8).
+  constraint is active (unconstrained, scaling one criterion has no
+  effect; with an active constraint, the relative scales decide which
+  objective gives way).
 - Economic terms that keep the problem a QP: a linear cost on one or more
   MVs (e.g. energy use) and quadratic MV targets (u − u_target).
   Note: with a square plant and all outputs at setpoints, a cost on u
@@ -152,11 +239,11 @@ Progress:
 
 ## Testing
 
-- Prediction matrices against the cases in `test_pred_funcs.m`, with
-  reference values generated in Octave (the control package is
-  installed). The course's GlobPC algorithm files are MATLAB P-code
-  (`.p`), which Octave can't run, so reference results from the original
-  GlobPC code need MATLAB.
+- Prediction matrices against `pred_mats.m` and the course's `calcef.m`,
+  with reference values generated in Octave (`tests/octave/`).
+- Reference simulations from the course's GlobPC functions
+  (`controller.m`, `detpred.m`, `stopred.m`, `calcgh.m`, `multv.m`, not
+  committed), run in Octave in a loop that replaces the Simulink diagram.
 - Unconstrained QP solution equals the closed-form solution.
 - Superposition: three controllers with shared tuning give the same
   moves as one controller with the summed reference.

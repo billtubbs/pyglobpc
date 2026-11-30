@@ -7,6 +7,21 @@ of Desbiens et al., following the notation of the course notes
 """
 
 from .models import SSArrays, as_ss_arrays, is_stable
-from .prediction import pred_mats
+from .prediction import (
+    future_sequence,
+    pred_mats,
+    ref_pred_mats,
+    stoch_pred_mats,
+    stoch_pred_update_mats,
+)
 
-__all__ = ["SSArrays", "as_ss_arrays", "is_stable", "pred_mats"]
+__all__ = [
+    "SSArrays",
+    "as_ss_arrays",
+    "future_sequence",
+    "is_stable",
+    "pred_mats",
+    "ref_pred_mats",
+    "stoch_pred_mats",
+    "stoch_pred_update_mats",
+]

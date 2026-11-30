@@ -27,3 +27,19 @@ The file holds 28 cases, as a JSON list. Each case has:
 
 Octave's `jsonencode` writes single-row or single-column matrices as
 vectors, so the tests reshape each array using the model dimensions.
+
+## stoch_pred_octave.json
+
+Reference stochastic prediction matrices K and L, and the predictor's
+state update matrices A_s and B_s, for `tests/test_predictors.py`,
+generated on 30 November 2026 with GNU Octave 11.3.0 by the script
+[tests/octave/gen_stoch_pred_cases.m](../octave/gen_stoch_pred_cases.m).
+It runs `calcgh.m` by É. Plamondon, A. Kettani and A. Desbiens, from the
+GEL-7029 course code (not redistributed here, expected in `matlab/`).
+A_s = A − B D⁻¹ C and B_s = B D⁻¹ are computed as in the course's
+`stopred.m`.
+
+The file holds 10 cases: SISO models of −G_RR·G_R with
+G_R = (1 − c·q⁻¹)/(1 − q⁻¹) and G_RR = 1, for c = 0 (DMC) and c = 0.7
+(the course example), and random models with invertible D. Each case
+has `name`, `A`, `B`, `C`, `D`, `Hp`, `K`, `L`, `A_s` and `B_s`.
