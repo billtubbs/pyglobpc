@@ -3,7 +3,7 @@ requires = ["setuptools>=61.0", "wheel"]
 build-backend = "setuptools.build_meta"
 
 [project]
-name = "globpc"
+name = "pyglobpc"
 version = "0.1.0"
 description = "Global Predictive Control (GlobPC) after Desbiens et al."
 requires-python = ">=3.10"

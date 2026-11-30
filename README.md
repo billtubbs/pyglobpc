@@ -1,0 +1,63 @@
+# pyglobpc
+
+A Python implementation of Global Predictive Control (GlobPC), the
+model-based predictive control framework developed by André Desbiens
+and co-workers at Université Laval.
+
+**Status: under development.** So far the package has only the model
+input checks and the output prediction matrices. The controller itself
+is not implemented yet. See [PLAN.md](PLAN.md) for the planned features
+and progress.
+
+## What GlobPC is
+
+GlobPC is a predictive controller for stable linear processes, built on
+an internal model control structure. Instead of one control criterion,
+it uses three, each minimized by its own controller:
+
+- **Tracking** (C_T): follows setpoint changes.
+- **Feedforward** (C_F): compensates for measured disturbances.
+- **Regulation** (C_R): rejects unmeasured disturbances, using a
+  stochastic model of them.
+
+The control action is the sum of the three. Each controller has its own
+reference model, horizons and weights, so the setpoint response and the
+responses to measured and unmeasured disturbances can be tuned
+separately.
+
+## Aims of this package
+
+- Multivariable GlobPC for both offline simulation and real-time use.
+- Models given as discrete-time state-space models (python-control
+  `StateSpace` objects or arrays).
+- Unmeasured disturbance models given directly or designed as a Kalman
+  filter, with state estimates available for monitoring.
+- Constraints on the manipulated variables, with the three controllers
+  solved together in one quadratic program.
+- Notation that follows the course notes; see [NOTATION.md](NOTATION.md).
+
+## Installation and tests
+
+The distribution is named `pyglobpc`; the package is imported as
+`globpc`.
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+pip install -e ".[dev]"
+pytest
+```
+
+## References
+
+- A. Desbiens, D. Hodouin and É. Plamondon, "Global predictive control:
+  a unified control structure for decoupling setpoint tracking,
+  feedforward compensation and disturbance rejection dynamics", *IEE
+  Proceedings – Control Theory and Applications*, 147(4), July 2000.
+  DOI: [10.1049/ip-cta:20000443](https://doi.org/10.1049/ip-cta:20000443).
+- A. Desbiens, D. Hodouin and M. Milot, *Model-Based Predictive Control:
+  A General Framework*, course notes for GEL-7029 Observation et
+  commande prédictive, Université Laval, updated August 2016.
+
+This package is an independent implementation written from these
+publications. It contains none of the original MATLAB code.

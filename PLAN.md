@@ -175,7 +175,7 @@ Progress:
 ## Repository layout
 
 ```text
-globpc/
+pyglobpc/
 ├── PLAN.md
 ├── README.md
 ├── NOTATION.md          course ↔ diagram ↔ 2000 paper ↔ code names
