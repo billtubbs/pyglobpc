@@ -5,9 +5,18 @@ model-based predictive control framework developed by André Desbiens and
 co-workers at Université Laval. It is for both real-time control and
 offline simulation and testing, and follows the notation of the 2016
 course notes (*Model-Based Predictive Control: A General Framework*) and
-the diagram in [images/globpc_diagram_2.svg](images/globpc_diagram_2.svg).
+the diagram in [images/globpc_diagram.svg](images/globpc_diagram.svg).
 
 Status: draft plan, 29 November 2026.
+
+Progress:
+
+- 29 Nov 2026: package skeleton (`pyproject.toml`, `src/globpc/`),
+  `NOTATION.md`, model input (`models.py`) and prediction matrices
+  E, F (`prediction.py`), with tests against Octave runs of
+  `pred_mats.m` and against simulations (40 tests passing).
+  Next: reference predictors (M_T, N_T, M_F, N_F), stochastic
+  predictor (K_R, L_R), then the unconstrained sub-controllers.
 
 ## Design decisions
 

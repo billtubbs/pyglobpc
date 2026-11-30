@@ -1,0 +1,13 @@
+images/*.png
+publications
+
+# Course code from GEL-7029 (Université Laval), reference only
+matlab/
+ex14_globpcvis.m
+
+# Python
+*.pyc
+*.egg-info/
+__pycache__/
+.venv/
+.ipynb_checkpoints/

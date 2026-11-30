@@ -1,0 +1,42 @@
+[build-system]
+requires = ["setuptools>=61.0", "wheel"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "globpc"
+version = "0.1.0"
+description = "Global Predictive Control (GlobPC) after Desbiens et al."
+requires-python = ">=3.10"
+authors = [
+    {name = "Bill Tubbs"}
+]
+dependencies = [
+    "control>=0.10",
+    "numpy>=2.2",
+    "scipy>=1.14",
+]
+
+[project.optional-dependencies]
+# Needed to run the example notebooks
+examples = [
+    "matplotlib",
+    "pandas",
+]
+dev = [
+    "ipykernel",
+    "pytest",
+]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-v --tb=short"
+
+[tool.ruff]
+line-length = 79
+
+[tool.ruff.format]
+quote-style = "double"
+docstring-code-format = true
