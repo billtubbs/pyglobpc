@@ -24,6 +24,8 @@ examples = [
 ]
 dev = [
     "ipykernel",
+    "matplotlib",
+    "nbconvert",
     "pandas",
     "pytest",
 ]

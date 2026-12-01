@@ -34,11 +34,15 @@ class SimResults(NamedTuple):
         d (np.ndarray): Measured disturbances, shape (nT, nd).
         q (np.ndarray): Unmeasured input disturbances, shape (nT, nq).
         p (np.ndarray): Unmeasured output disturbances, shape (nT, ny).
-        u_T, u_F, u_R (np.ndarray): Control actions of C_T, C_F and C_R
-            (scaled deviation variables), shape (nT, nu).
+        u_T, u_F, u_R (np.ndarray): Contributions of C_T, C_F and C_R
+            to u, as deviations from u_op (engineering units), shape
+            (nT, nu). u = u_op + u_T + u_F + u_R, except where u_limits
+            clipped u.
         y_R (np.ndarray): Estimated effect of the unmeasured
-            disturbances (scaled deviation variables), shape (nT, ny).
+            disturbances (engineering units), shape (nT, ny).
         x (np.ndarray): Process states, shape (nT, n).
+        controllers (tuple of str): The controllers present, from
+            "C_T", "C_F" and "C_R".
     """
 
     t: np.ndarray
@@ -54,6 +58,7 @@ class SimResults(NamedTuple):
     u_R: np.ndarray
     y_R: np.ndarray
     x: np.ndarray
+    controllers: tuple = ()
 
 
 def _signal(v, nT, n, name, default):
@@ -159,8 +164,11 @@ def simulate(
         ctrl.update(u)
         info = ctrl.info
         for name, val in [
-            ("y", y), ("y_m", y_m), ("u", u), ("u_T", info.u_T),
-            ("u_F", info.u_F), ("u_R", info.u_R), ("y_R", info.y_R),
+            ("y", y), ("y_m", y_m), ("u", u),
+            ("u_T", prm.u_scale * info.u_T),
+            ("u_F", prm.u_scale * info.u_F),
+            ("u_R", prm.u_scale * info.u_R),
+            ("y_R", prm.y_scale * info.y_R),
             ("x", x),
         ]:
             out[name][k] = val
@@ -168,7 +176,8 @@ def simulate(
 
     dt = 1.0 if prm.dt is None else prm.dt
     return SimResults(
-        t=np.arange(nT) * dt, w=w, d=d, q=q, p=p, **out
+        t=np.arange(nT) * dt, w=w, d=d, q=q, p=p, **out,
+        controllers=ctrl.controllers,
     )
 
 
@@ -187,7 +196,7 @@ def to_dataframe(results):
 
     columns = {}
     for name, values in results._asdict().items():
-        if name == "t" or values.shape[1] == 0:
+        if name in ("t", "controllers") or values.shape[1] == 0:
             continue
         for col, series in zip(_names(name, values.shape[1]), values.T):
             columns[col] = series

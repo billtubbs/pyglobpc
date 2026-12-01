@@ -124,3 +124,47 @@ def test_scaling_invariance(u_scale, y_scale):
     res1 = simulate(ctrl1, process, nT, w=w, d=d, p=p)
     np.testing.assert_allclose(res1.u, res0.u, atol=1e-9)
     np.testing.assert_allclose(res1.y, res0.y, atol=1e-9)
+
+
+def test_make_io_plots():
+    import matplotlib
+
+    matplotlib.use("Agg")
+    import matplotlib.pyplot as plt
+
+    from globpc import make_io_plots
+
+    sub = SubController(Hp=10, Hc=2, lam=0.1)
+    ctrl = GlobPC(G_T, G_F=G_T, C_T=sub, C_F=sub, C_R=sub)
+    process = (A_P, [[B_P, B_P]], C_P, [[0.0, 0.0]], 1.0)
+    nT = 20
+    d = np.where(np.arange(nT) >= 10, 1.0, 0.0)
+    v = 0.01 * np.random.default_rng(0).normal(size=nT)
+    res = simulate(ctrl, process, nT, w=1.0, d=d, v=v)
+    fig, axes = make_io_plots(res, show_parts=True, title="test")
+    assert len(axes) == 4
+    assert fig.get_size_inches()[1] == pytest.approx(1 + 1.5 * 4)
+    plt.close(fig)
+
+
+def test_contributions_add_up_to_u():
+    """u = u_op + u_T + u_F + u_R in engineering units, with operating
+    points and scale factors."""
+    sub = SubController(Hp=10, Hc=2, lam=0.1)
+    ctrl = GlobPC(
+        G_T, G_F=G_T, C_T=sub, C_F=sub, C_R=sub,
+        u_op=5.0, y_op=20.0, d_op=1.0, u_scale=2.0, y_scale=10.0,
+        d_scale=3.0,
+    )
+    assert ctrl.controllers == ("C_T", "C_F", "C_R")
+    process = (A_P, [[B_P, B_P]], C_P, [[0.0, 0.0]], 1.0)
+    nT = 30
+    k = np.arange(nT)
+    res = simulate(
+        ctrl, process, nT, w=20.0 + (k >= 5), d=1.0 + (k >= 15),
+        p=0.2 * (k >= 20),
+    )
+    assert res.controllers == ("C_T", "C_F", "C_R")
+    np.testing.assert_allclose(
+        res.u, 5.0 + res.u_T + res.u_F + res.u_R, atol=1e-12
+    )

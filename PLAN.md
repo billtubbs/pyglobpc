@@ -30,9 +30,13 @@ Progress:
   G_RR are biproper, and the simulation harness (`simulate`,
   `SimResults`, `to_dataframe`) with measured, unmeasured input and
   output disturbances, measurement noise, lookahead and u limits
-  (91 tests passing). Next: `make_io_plots` and a first example
-  notebook, `as_lti()`, then a reference simulation from the course
-  functions in Octave.
+  (91 tests passing).
+- 30 Nov 2026: `make_io_plots` and the first example notebook
+  (`notebooks/siso_example.ipynb`: tracking, feedforward with two
+  G_RF, DMC vs filtering G_R with measurement noise). Next: `as_lti()`
+  (the unconstrained controller as one LTI state-space system, for
+  speed, export and analysis), then a reference simulation from the
+  course functions in Octave.
 
 ## Design decisions
 

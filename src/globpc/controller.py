@@ -3,12 +3,17 @@
 Structure and notation follow Desbiens et al. (2016), sections 3 and 4
 (figure 4.3). The controller has three parts, each optional:
 
-- C_T (tracking): makes y_T-T, the effect of u_T through its copy of G_T,
-  follow r_T = G_RT w_T.
-- C_F (feedforward): makes y_T-F follow r_F = -G_RF y_F, cancelling the
-  effect y_F = G_F d of the measured disturbance d.
-- C_R (regulation): makes y_T-R follow r_R = -G_RR y_R, cancelling the
-  estimated effect y_R = y - y_T - y_F of the unmeasured disturbances.
+- C_T (tracking): makes y_T-T, the predicted effect of u_T on the
+  output (through its copy of G_T), follow r_T = G_RT w_T.
+- C_F (feedforward): y_F = G_F d is the predicted effect of the measured
+  disturbance d. u_F is designed to cancel it: C_F makes y_T-F, the
+  predicted effect of u_F, follow r_F = -G_RF y_F.
+- C_R (regulation): y_R = y - y_T - y_F is the estimated effect of the
+  unmeasured disturbances. u_R is designed to cancel it: C_R makes
+  y_T-R, the predicted effect of u_R, follow r_R = -G_RR y_R.
+
+The reference models G_RF and G_RR set how quickly each disturbance
+effect is cancelled (1 = immediately).
 
 The control action is u = u_T + u_F + u_R. The calculations are pure
 functions (``globpc_compute``, ``globpc_update``) of the parameters
@@ -522,8 +527,8 @@ class GlobPC:
             unmeasured disturbances.
         G_R (model, optional): Unmeasured disturbance model, xi -> y,
             with ny inputs and outputs and an invertible D (biproper).
-            Default when C_R is given: 1/(1 - q^-1) on each output (DMC's
-            disturbance model).
+            Default when C_R is given: 1/(1 - q^-1) on each output, which
+            gives unfiltered bias correction, as in DMC.
         C_R (SubController, optional): Regulation controller. Without
             it, unmeasured disturbances are not rejected.
         u_op, y_op, d_op (array, optional): Operating points. Default 0.
@@ -580,6 +585,16 @@ class GlobPC:
     @property
     def nd(self):
         return 0 if self.params.G_F is None else self.params.G_F.nu
+
+    @property
+    def controllers(self):
+        """The controllers present, e.g. ("C_T", "C_R")."""
+        p = self.params
+        return tuple(
+            name
+            for name, sub in (("C_T", p.T), ("C_F", p.F), ("C_R", p.R))
+            if sub is not None
+        )
 
     def reset(self, state=None):
         """Set the state (default: at rest at the operating point)."""

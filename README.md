@@ -15,10 +15,12 @@ GlobPC is a predictive controller for stable linear processes, built on
 an internal model control structure. Instead of one control criterion,
 it uses three, each minimized by its own controller:
 
-- **Tracking** (C_T): follows setpoint changes.
-- **Feedforward** (C_F): compensates for measured disturbances.
-- **Regulation** (C_R): rejects unmeasured disturbances, using a
-  stochastic model of them.
+- **Tracking** (C_T): makes the predicted effect of u_T on the output
+  follow a reference trajectory towards the setpoint.
+- **Feedforward** (C_F): u_F is designed to cancel the predicted effect
+  of the measured disturbances.
+- **Regulation** (C_R): u_R is designed to cancel the estimated effect
+  of the unmeasured disturbances, using a stochastic model of them.
 
 The control action is the sum of the three. Each controller has its own
 reference model, horizons and weights, so the setpoint response and the

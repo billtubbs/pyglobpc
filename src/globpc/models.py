@@ -136,9 +136,11 @@ def static_gain(K, dt=None):
 def integrators(ny, dt=None):
     """The disturbance model 1/(1 - q^-1) on each of ny channels.
 
-    This is DMC's disturbance model: each output disturbance is a random
-    walk (integrated white noise), x(k+1) = x(k) + xi(k),
-    y(k) = x(k) + xi(k).
+    Each output disturbance is a random walk (integrated white noise),
+    x(k+1) = x(k) + xi(k), y(k) = x(k) + xi(k). As G_R, this gives
+    unfiltered bias correction, as in DMC: the current model error is
+    taken as the disturbance estimate (an estimator with gain 1, i.e. no
+    measurement noise assumed) and held constant over the horizon.
 
     Args:
         ny (int): Number of channels.

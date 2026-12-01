@@ -21,9 +21,9 @@ Greek letters and subscripts are written out in code. Symbols marked
 | w_T | `w_T` | Setpoint |
 | w_F, w_R | `w_F`, `w_R` | Setpoints of C_F and C_R: w_F = −y_F, w_R = −y_R |
 | r_T, r_F, r_R | `r_T`, `r_F`, `r_R` | Reference trajectories (outputs of G_RT, G_RF, G_RR) |
-| y_T, y_F, y_R | `y_T`, `y_F`, `y_R` | Outputs of G_T, G_F and the estimated effect of the unmeasured disturbance, y_R = y − y_T − y_F |
+| y_T, y_F, y_R | `y_T`, `y_F`, `y_R` | Predicted effect of u (output of G_T) and of the measured disturbance d (output of G_F), and the estimated effect of the unmeasured disturbances, y_R = y − y_T − y_F |
 | y_M | `y_M` | Total model output *(verify)* |
-| y_T-T, y_T-F, y_T-R | `y_TT`, `y_TF`, `y_TR` | Outputs of the copy of G_T inside each controller |
+| y_T-T, y_T-F, y_T-R | `y_TT`, `y_TF`, `y_TR` | Predicted effects of u_T, u_F and u_R on the output (outputs of the copy of G_T inside each controller) |
 | u_op, y_op, d_op | `u_op`, `y_op`, `d_op` | Operating points |
 | u_man | `u_man` | Manual control action |
 

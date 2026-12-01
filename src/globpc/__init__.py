@@ -27,6 +27,7 @@ from .models import (
     ss_series,
     static_gain,
 )
+from .plotting import make_io_plots
 from .prediction import (
     future_sequence,
     pred_mats,
@@ -53,6 +54,7 @@ __all__ = [
     "globpc_update",
     "integrators",
     "is_stable",
+    "make_io_plots",
     "pred_mats",
     "ref_pred_mats",
     "ss_scale",
