@@ -33,6 +33,7 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
+from .estimation import LinearEstimator, output_pred_mat
 from .law import delta_mats, unconstrained_gains, weight_matrix
 from .models import (
     SSArrays,
@@ -68,10 +69,13 @@ class SubController:
     Attributes:
         Hp (int): Prediction horizon.
         Hc (int): Control horizon, 1 <= Hc <= Hp.
-        psi (array): Output weights: a scalar, a vector of length ny or
-            an ny x ny matrix. Default 1.
+        psi (array): Output weights: a scalar, a vector of length ny, an
+            ny x ny matrix, or a vector of length Hp * ny with a weight
+            for each output at each step. Default 1.
         lam (array): Control increment weights: a scalar, a vector of
-            length nu or an nu x nu matrix. Default 0.
+            length nu, an nu x nu matrix, or a vector of length Hc * nu
+            with a weight for each move (e.g. DMC's move suppression
+            weights). Default 0.
         G_ref (model, optional): Reference model (G_RT, G_RF or G_RR),
             ny inputs and ny outputs, as a ``control.StateSpace`` object
             or (A, B, C, D) arrays. Default: identity (r = w).
@@ -113,6 +117,8 @@ class GlobPCParams(NamedTuple):
     G_T: SSArrays
     G_F: SSArrays | None
     G_RR: SSArrays | None  # Filter giving r_R(k) from w_R(k) = -y_R(k)
+    est: LinearEstimator | None  # State estimator of C_R (scaled units)
+    Phi: np.ndarray | None  # Its output predictions, Y_R = Phi x(k|k)
     T: SubParams | None
     F: SubParams | None
     R: SubParams | None
@@ -135,7 +141,8 @@ class GlobPCState(NamedTuple):
         x_RT: reference model G_RT.
         x_RF: G_F, -1 and G_RF in series.
         x_GRR: reference model G_RR (gives r_R from -y_R).
-        x_RR: stochastic predictor of -G_RR G_R.
+        x_RR: stochastic predictor of -G_RR G_R, or, with a state
+            estimator, its prediction x(k|k-1).
         u_T, u_F, u_R: previous control actions of C_T, C_F and C_R.
     """
 
@@ -169,6 +176,7 @@ class StepInfo(NamedTuple):
     d: np.ndarray
     w_R: np.ndarray
     r_R: np.ndarray
+    x_R: np.ndarray  # Estimator state x(k|k) (empty without estimator)
 
 
 def _sub_params(sub, G_T, ref, stochastic=False):
@@ -178,9 +186,11 @@ def _sub_params(sub, G_T, ref, stochastic=False):
         sub (SubController): Tuning.
         G_T (SSArrays): Process model.
         ref (SSArrays): Model predicting the reference trajectory: G_RT
-            (input w_T), G_F, -1 and G_RF in series (input d), or
-            -G_RR G_R (input xi) for the stochastic predictor.
-        stochastic (bool): True for the regulation controller.
+            (input w_T), G_F, -1 and G_RF in series (input d), -G_RR G_R
+            (input xi) for the stochastic predictor, or G_RR (input w_R,
+            with lookahead) for regulation with a state estimator.
+        stochastic (bool): True for the regulation controller with the
+            stochastic predictor.
     """
     nu, ny = G_T.nu, G_T.ny
     E, F = pred_mats(G_T.A, G_T.B, G_T.C, G_T.D, sub.Hp, sub.Hc)
@@ -256,6 +266,7 @@ def globpc_params(
     u_scale=None,
     y_scale=None,
     d_scale=None,
+    estimator=None,
 ):
     """Precompute the parameters of a GlobPC controller.
 
@@ -279,12 +290,21 @@ def globpc_params(
     G_F = None if G_F is None else as_ss_arrays(G_F)
     if G_F is not None and G_F.ny != ny:
         raise ValueError(f"G_F must have {ny} outputs, got {G_F.ny}")
-    if C_R is not None and G_R is None:
+    if estimator is not None:
+        if G_R is not None:
+            raise ValueError("give either G_R or an estimator, not both")
+        if C_R is None:
+            raise ValueError("an estimator needs a regulation controller C_R")
+        if not isinstance(estimator, LinearEstimator):
+            raise TypeError("estimator must be a LinearEstimator")
+        if estimator.ny != ny:
+            raise ValueError(f"the estimator must have {ny} outputs")
+    elif C_R is not None and G_R is None:
         G_R = integrators(ny, G_T.dt)
     G_R = None if G_R is None else as_ss_arrays(G_R)
     if G_R is not None and (G_R.nu, G_R.ny) != (ny, ny):
         raise ValueError(f"G_R must have {ny} inputs and outputs")
-    dt = _check_dt([G_T, G_F, G_R])
+    dt = _check_dt([G_T, G_F, G_R, estimator])
     if C_F is not None and G_F is None:
         raise ValueError("C_F needs a measured disturbance model G_F")
     nd = 0 if G_F is None else G_F.nu
@@ -307,16 +327,29 @@ def globpc_params(
         G_F = _scale_model(G_F, d_scale, y_scale)
     if G_R is not None:
         G_R = _scale_model(G_R, y_scale, y_scale)
+    est = None
+    if estimator is not None:
+        # Same states, scaled outputs: C_s = S_y^-1 C, L_s = L S_y
+        est = LinearEstimator(
+            estimator.A,
+            estimator.C / y_scale[:, None],
+            estimator.L * y_scale[None, :],
+            estimator.dt,
+        )
 
     T = F = R = None
-    G_RR = None
+    G_RR = Phi = None
     if C_T is not None:
         G_RT = _ref_model(C_T.G_ref, ny, dt, y_scale)
         T = _sub_params(C_T, G_T, G_RT)
     if C_F is not None:
         G_RF = _ref_model(C_F.G_ref, ny, dt, y_scale)
         F = _sub_params(C_F, G_T, ss_series(ss_scale(G_F, -1.0), G_RF))
-    if C_R is not None:
+    if C_R is not None and est is not None:
+        G_RR = _ref_model(C_R.G_ref, ny, dt, y_scale)
+        R = _sub_params(C_R, G_T, G_RR)
+        Phi = output_pred_mat(est, C_R.Hp)
+    elif C_R is not None:
         G_RR = _ref_model(C_R.G_ref, ny, dt, y_scale)
         G_RRR = ss_series(ss_scale(G_R, -1.0), G_RR)
         if np.linalg.matrix_rank(G_RRR.D) < ny:
@@ -330,6 +363,8 @@ def globpc_params(
         G_T,
         G_F,
         G_RR,
+        est,
+        Phi,
         T,
         F,
         R,
@@ -360,7 +395,13 @@ def globpc_initial_state(params):
         x_RT=z(0 if params.T is None else params.T.A_ref.shape[0]),
         x_RF=z(0 if params.F is None else params.F.A_ref.shape[0]),
         x_GRR=z(0 if params.G_RR is None else params.G_RR.n),
-        x_RR=z(0 if params.R is None else params.R.A_ref.shape[0]),
+        x_RR=z(
+            0
+            if params.R is None
+            else params.est.n
+            if params.est is not None
+            else params.R.A_ref.shape[0]
+        ),
         u_T=z(nu),
         u_F=z(nu),
         u_R=z(nu),
@@ -443,15 +484,25 @@ def globpc_compute(
     u_R = zero_u
     w_R = -y_R
     r_R = np.zeros(ny)
+    x_R = np.zeros(0)
     if params.R is not None:
         R = params.R
         G_RR = params.G_RR
         r_R = G_RR.C @ state.x_GRR + G_RR.D @ w_R
-        R_R = R.M @ state.x_RR + R.N @ r_R
+        est = params.est
+        if est is None:
+            # Stochastic predictor of -G_RR G_R
+            R_R = R.M @ state.x_RR + R.N @ r_R
+        else:
+            # State estimator: correct with y_R(k), predict y_R(k+i),
+            # and pass -y_R(k), ..., -y_R(k+Hp) through G_RR
+            x_R = state.x_RR + est.L @ (y_R - est.C @ state.x_RR)
+            W_R = np.concatenate([w_R, -(params.Phi @ x_R)])
+            R_R = R.M @ state.x_GRR + R.N @ W_R
         u_R = _solve(R, R_R, state.x_TR, state.u_R)
 
     u = u_T + u_F + u_R
-    info = StepInfo(u, u_T, u_F, u_R, y_T, y_F, y_R, w, d, w_R, r_R)
+    info = StepInfo(u, u_T, u_F, u_R, y_T, y_F, y_R, w, d, w_R, r_R, x_R)
     return p.u_op + p.u_scale * u, info
 
 
@@ -506,7 +557,12 @@ def globpc_update(params, state, info, u_applied=None):
         x_TR = model_update(G_T.A, G_T.B, s.x_TR, u_R)
         G_RR = params.G_RR
         x_GRR = model_update(G_RR.A, G_RR.B, s.x_GRR, info.w_R)
-        x_RR = model_update(params.R.A_ref, params.R.B_ref, s.x_RR, info.r_R)
+        if params.est is None:
+            x_RR = model_update(
+                params.R.A_ref, params.R.B_ref, s.x_RR, info.r_R
+            )
+        else:
+            x_RR = params.est.A @ info.x_R
     return GlobPCState(
         x_T, x_F, x_TT, x_TF, x_TR, x_RT, x_RF, x_GRR, x_RR, u_T, u_F, u_R
     )
@@ -531,6 +587,13 @@ class GlobPC:
             gives unfiltered bias correction, as in DMC.
         C_R (SubController, optional): Regulation controller. Without
             it, unmeasured disturbances are not rejected.
+        estimator (LinearEstimator, optional): State estimator for the
+            regulation controller, used instead of G_R, e.g. a Kalman
+            filter on the process model augmented with input
+            disturbances (see ``estimation.disturbance_model`` and
+            ``estimation.kalman_filter``). It estimates the states of
+            its model from y_R = y - y_T - y_F and predicts y_R over the
+            horizon. Its model must have ny outputs, in the units of y.
         u_op, y_op, d_op (array, optional): Operating points. Default 0.
         u_scale, y_scale, d_scale (array, optional): Scale factors, e.g.
             the spans of the variables. The weights psi and lam apply to
@@ -556,6 +619,7 @@ class GlobPC:
         u_scale=None,
         y_scale=None,
         d_scale=None,
+        estimator=None,
     ):
         self.C_T, self.C_F, self.C_R = C_T, C_F, C_R
         self.params = globpc_params(
@@ -571,6 +635,7 @@ class GlobPC:
             u_scale,
             y_scale,
             d_scale,
+            estimator,
         )
         self.reset()
 

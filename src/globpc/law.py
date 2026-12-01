@@ -45,21 +45,27 @@ def weight_matrix(w, n, H):
     """Block-diagonal weighting matrix over a horizon.
 
     Args:
-        w (array): Weights of the n variables, as a vector (the diagonal)
-            of length n, a scalar (the same weight for all), or an n x n
-            matrix.
+        w (array): Weights of the n variables: a scalar (the same weight
+            for all), a vector of length n (the diagonal of each block), an
+            n x n matrix (each block), or a vector of length H * n (the
+            whole diagonal, time-major, i.e. different weights at each
+            step of the horizon).
         n (int): Number of variables.
         H (int): Horizon (number of blocks).
 
     Returns:
-        np.ndarray: Shape (H * n, H * n), with w on each diagonal block.
+        np.ndarray: Shape (H * n, H * n).
     """
     w = np.asarray(w, dtype=float)
     if w.ndim == 0:
         W = w * np.eye(n)
     elif w.ndim == 1:
+        if w.shape == (H * n,) and H > 1:
+            return np.diag(w)
         if w.shape != (n,):
-            raise ValueError(f"expected {n} weights, got {w.shape[0]}")
+            raise ValueError(
+                f"expected {n} or {H * n} weights, got {w.shape[0]}"
+            )
         W = np.diag(w)
     else:
         if w.shape != (n, n):

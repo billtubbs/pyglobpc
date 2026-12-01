@@ -37,6 +37,17 @@ Progress:
   (the unconstrained controller as one LTI state-space system, for
   speed, export and analysis), then a reference simulation from the
   course functions in Octave.
+- 30 Nov 2026: per-step weights (psi, lam of length Hp*ny, Hc*nu), used
+  for DMC's move suppression weights. GlobPC shown to reproduce DMC on
+  the dmc-1980 furnace example (dmc-vs-globpc-furnace.ipynb in
+  dmc-1980): moves agree to about 1e-4.
+- 1 Dec 2026: state estimator for C_R (`estimation.py`):
+  `LinearEstimator` (steady-state, filter form), `disturbance_model`
+  (integrated disturbances at chosen inputs and outputs),
+  `kalman_filter` (DARE) and `innovations_model` (the equivalent G_R).
+  `GlobPC(..., estimator=...)` replaces the stochastic predictor; tested
+  equal to the G_R route. A test shows the effect of an intermediate
+  measurement, as in Froisy (2006), Fig. 4.
 
 ## Design decisions
 

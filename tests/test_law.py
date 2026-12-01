@@ -81,3 +81,10 @@ def test_unconstrained_gains(n, ny, nu, Hp, Hc):
         (J(U + h * ei) - J(U - h * ei)) / (2 * h) for ei in np.eye(U.size)
     ]
     np.testing.assert_allclose(grad, 0, atol=1e-6)
+
+
+def test_weight_matrix_per_step():
+    w = [1.0, 2.0, 3.0, 4.0, 5.0, 6.0]
+    np.testing.assert_allclose(weight_matrix(w, 2, 3), np.diag(w))
+    with pytest.raises(ValueError):
+        weight_matrix([1.0, 2.0, 3.0], 2, 3)
