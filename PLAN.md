@@ -7,7 +7,8 @@ offline simulation and testing, and follows the notation of the 2016
 course notes (*Model-Based Predictive Control: A General Framework*) and
 the diagram in [images/globpc_diagram.svg](images/globpc_diagram.svg).
 
-Status: draft plan, 29 November 2026.
+Status: draft plan, 29 November 2026; status of the features updated
+3 December 2026.
 
 Progress:
 
@@ -81,6 +82,11 @@ Progress:
    - G_R is realized with the state z = x̂ − x_T (the correction to the
      open-loop model state), so the state estimates x̂(k|k) = x_T + z are
      available for monitoring, and later for state constraints.
+   - As implemented (1 Dec 2026): the Kalman filter runs directly in
+     C_R as a state estimator on y_R = y − y_T − y_F, with predictions
+     C·Aⁱ·x̂, instead of being converted to G_R. Its state is the same
+     correction z, the two routes give the same u, and G_R need not be
+     biproper. `innovations_model` gives the equivalent G_R.
 
 3. **One joint QP for the three controllers.**
    - Decision variables ū_T, ū_F, ū_R; cost J_T + J_F + J_R, each with
@@ -180,75 +186,105 @@ Progress:
 
 ## Features
 
+Status: done [x], partly done [~] (with what is missing), or not
+started [ ].
+
 ### Phase 1: core (MIMO shapes throughout, tested on SISO first)
 
-- Model input: `control.StateSpace` or (A, B, C, D) arrays; checks on
+- [x] Model input: `control.StateSpace` or (A, B, C, D) arrays; checks on
   dimensions, sample times and stability of G_T.
-- Prediction matrices: E, F (from `pred_mats.m`); M_T, N_T and M_F, N_F
-  (reference predictors); K_R, L_R (stochastic predictor).
-- Sub-controllers C_T, C_F, C_R, each with H_P, H_C, Ψ, Λ and its
-  reference model; unconstrained solution (course §4.4–4.5).
-- `GlobPC` class holding the internal models and the copies of G_T, with
-  `compute`, `update` and `step`.
-- Optional lookahead: future setpoints w̄ and future measured
+- [x] Prediction matrices: E, F (from `pred_mats.m`); M_T, N_T and M_F,
+  N_F (reference predictors); K_R, L_R (stochastic predictor).
+- [x] Sub-controllers C_T, C_F, C_R, each with H_P, H_C, Ψ, Λ and its
+  reference model; unconstrained solution (course §4.4–4.5). Ψ and Λ
+  can also vary along the horizons (per-step weights).
+- [x] `GlobPC` class holding the internal models and the copies of G_T,
+  with `compute`, `update` and `step`.
+- [x] Optional lookahead: future setpoints w̄ and future measured
   disturbances d̄. Without them, they are held constant.
-- Operating points u_op, y_op, d_op (deviation variables internally).
-- Scaling of all MVs, measured disturbances and outputs by scale factors
-  (spans), like the scale factors in MATLAB's `mpc` objects, so weights
-  are given on normalized variables.
-- Simulation harness: plant separate from the controller's model (for
-  model mismatch), measurement noise, disturbance scenarios; results as
-  pandas DataFrames; `make_io_plots` following the plotting conventions.
+- [x] Operating points u_op, y_op, d_op (deviation variables internally).
+- [x] Scaling of all MVs, measured disturbances and outputs by scale
+  factors (spans), like the scale factors in MATLAB's `mpc` objects, so
+  weights are given on normalized variables.
+- [x] Simulation harness: plant separate from the controller's model
+  (for model mismatch), measurement noise, disturbance scenarios;
+  results as pandas DataFrames; `make_io_plots` following the plotting
+  conventions.
+- [ ] `as_lti()`: the unconstrained controller as one LTI state-space
+  system, for speed, export and analysis (closed-loop poles).
 
 ### Phase 2: disturbance models and Kalman filtering
 
-- Direct G_R forms: 1/Δ, filtered step, ramp, T-filter (CARIMA), custom
-  state space.
-- Kalman route: disturbance locations, diagonal Q and R, DARE, the
-  structured realization of G_R.
-- State estimates x̂(k|k) as a controller output, for monitoring.
+- [~] Direct G_R forms: any G_R can be given as a custom state-space
+  model, and `integrators()` gives 1/Δ (DMC, the default). Missing:
+  helpers for the filtered step (1 − c·q⁻¹)/Δ, the ramp 1/Δ², and the
+  T-filter with the CARIMA constructor.
+- [x] Kalman route, implemented as a state estimator in C_R rather than
+  as a structured G_R (see design decision 2):
+  `disturbance_model` (integrated disturbances at chosen inputs and
+  outputs, warning if fewer than the measured outputs),
+  `kalman_filter` (Q and R as scalars, variances or matrices; DARE;
+  detectability check), `GlobPC(..., estimator=...)`, and
+  `innovations_model` for the equivalent G_R. Missing: disturbances on
+  states, and ramp (double-integrated) disturbances.
+- [~] State estimates x̂(k|k): available as x_T(k) plus the first n_T
+  states of `StepInfo.x_R`, tested. Missing: x̂ as a direct controller
+  output (e.g. `GlobPC.x_hat`), and in the simulation results.
 
 ### Phase 3: constraints and economic terms
 
-- Joint QP with bounds on u and on Δu (Δu is linear in the decision
+Not started. Limits on u are applied only in the simulation harness
+(clipping, with applied-u feedback to the controller).
+
+- [ ] Joint QP with bounds on u and on Δu (Δu is linear in the decision
   variables, so this costs little), over a chosen constraint horizon.
   The course's constrained GlobPC (§4.6) is the special case with the
   same horizons and weights for all three controllers, i.e. one cost
   with the error R_T − (Y_T − R_R − R_F).
-- Shared-tuning option.
-- Priority weights between J_T, J_F and J_R, which matter only when a
-  constraint is active (unconstrained, scaling one criterion has no
+- [~] Shared-tuning option: passing the same `SubController` to more
+  than one slot works in the unconstrained controller (tested by
+  superposition); merging them into one controller in the QP is still
+  to do.
+- [ ] Priority weights between J_T, J_F and J_R, which matter only when
+  a constraint is active (unconstrained, scaling one criterion has no
   effect; with an active constraint, the relative scales decide which
   objective gives way).
-- Economic terms that keep the problem a QP: a linear cost on one or more
-  MVs (e.g. energy use) and quadratic MV targets (u − u_target).
+- [ ] Economic terms that keep the problem a QP: a linear cost on one or
+  more MVs (e.g. energy use) and quadratic MV targets (u − u_target).
   Note: with a square plant and all outputs at setpoints, a cost on u
   only trades against tracking (giving an offset); it is useful when
   there are spare degrees of freedom (more MVs than outputs, or outputs
   allowed to float within limits).
-- Warm start; infeasibility detection and a fallback.
+- [ ] Warm start; infeasibility detection and a fallback.
 
 ### Phase 4: tuning and assembly aids
 
-- Reference models from intuitive parameters (closed-loop time constant
-  per output, or "as fast as possible").
-- Diagnostics: nominal closed-loop responses to setpoint, measured
-  disturbance and unmeasured disturbance steps; unconstrained closed-loop
-  poles (stability check); a printed summary of the assembled structure.
+- [~] Reference models from intuitive parameters (closed-loop time
+  constant per output, or "as fast as possible"). Reference models can
+  be given as any state-space model; no helper yet.
+- [ ] Tuning of the disturbance model by "disturbance channels" and
+  noise ratios rather than covariances (as in Froisy, 2006).
+- [ ] Diagnostics: nominal closed-loop responses to setpoint, measured
+  disturbance and unmeasured disturbance steps; unconstrained
+  closed-loop poles (stability check); a printed summary of the
+  assembled structure.
 
 ### Phase 5: output and state constraints
 
-- Soft constraints with slack variables, so the QP stays feasible.
-- State constraints using the predicted x̂ from the structured G_R.
+- [ ] Soft constraints with slack variables, so the QP stays feasible.
+- [ ] State constraints using the estimated states x̂ (phase 2).
 
 ### Future phases
 
-- Manual mode with bumpless transfer (initializing from u_man), and
+- [ ] Manual mode with bumpless transfer (initializing from u_man), and
   feeding back the applied u rather than the computed u after operator
-  overrides. Applied-u feedback after clipping is needed from phase 3.
-- Nonlinear economic cost functions (would need an NLP solver, e.g. via
-  CasADi).
-- Zone control and ranked output priorities.
+  overrides. Applied-u feedback after clipping is done
+  (`update(u_applied)`).
+- [ ] Nonlinear economic cost functions (would need an NLP solver, e.g.
+  via CasADi).
+- [ ] Zone control and ranked output priorities.
+- [ ] Saving and restoring (`to_dict()`/`from_dict()`, design
+  decision 9).
 
 ## Out of scope
 
@@ -266,25 +302,30 @@ Progress:
 
 ## Testing
 
-- Prediction matrices against `pred_mats.m` and the course's `calcef.m`,
-  with reference values generated in Octave (`tests/octave/`).
-- Reference simulations from the course's GlobPC functions
+- [x] Prediction matrices against `pred_mats.m` and the course's
+  `calcef.m`, with reference values generated in Octave
+  (`tests/octave/`). Stochastic predictor against `calcgh.m`.
+- [ ] Reference simulations from the course's GlobPC functions
   (`controller.m`, `detpred.m`, `stopred.m`, `calcgh.m`, `multv.m`, not
-  committed), run in Octave in a loop that replaces the Simulink diagram.
-- Unconstrained QP solution equals the closed-form solution.
-- Superposition: three controllers with shared tuning give the same
+  committed), run in Octave in a loop that replaces the Simulink
+  diagram.
+- [ ] Unconstrained QP solution equals the closed-form solution
+  (phase 3).
+- [x] Superposition: three controllers with shared tuning give the same
   moves as one controller with the summed reference.
-- DMC equivalence: GlobPC with G_R = 1/Δ reproduces the dmc-1980
-  furnace cases.
-- Kalman equivalence: a state-space MPC with an augmented Kalman filter
-  gives the same u as GlobPC with the G_R derived from it.
-- Rossiter's GPC with a T-filter (Octave): unconstrained cross-check of
-  the CARIMA constructor.
-- Constraints respected; solution unchanged while no constraint is
-  active.
-- Models built from different origins (transfer functions, ARX,
-  discretized continuous-time models) with python-control, to check the
-  package doesn't depend on a particular realization.
+- [~] DMC equivalence: GlobPC with G_R = 1/Δ reproduces the dmc-1980
+  furnace cases (in the dmc-1980 repository, dmc-vs-globpc-furnace.ipynb
+  and its tests; not in this package's tests).
+- [x] Kalman equivalence: GlobPC with a state estimator gives the same u
+  as GlobPC with the equivalent G_R in innovations form; the Kalman
+  gain matches python-control's `dlqe`.
+- [ ] Rossiter's GPC with a T-filter (Octave): unconstrained cross-check
+  of the CARIMA constructor.
+- [ ] Constraints respected; solution unchanged while no constraint is
+  active (phase 3).
+- [~] Models built from different origins with python-control, to check
+  the package doesn't depend on a particular realization: transfer
+  functions are tested in model input; no closed-loop comparison yet.
 
 ## Repository layout
 
