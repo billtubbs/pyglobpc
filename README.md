@@ -59,7 +59,8 @@ pytest
   DOI: [10.1049/ip-cta:20000443](https://doi.org/10.1049/ip-cta:20000443).
 - A. Desbiens, D. Hodouin and M. Milot, *Model-Based Predictive Control:
   A General Framework*, course notes for GEL-7029 Observation et
-  commande prédictive, Université Laval, updated August 2016.
+  commande prédictive, Université Laval, August 2016 (updated 13 February
+  2020).
 
 This package is an independent implementation written from these
 publications. It contains none of the original MATLAB code.

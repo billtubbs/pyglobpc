@@ -2,7 +2,7 @@
 
 The package follows the notation of the course notes (Desbiens et al.,
 *Model-Based Predictive Control: A General Framework*, Université Laval,
-updated 2016) and Bill Tubbs's diagram:
+2016, updated 2020) and Bill Tubbs's diagram:
 
 ![GlobPC functional diagram](images/globpc_diagram.svg)
 
@@ -15,13 +15,17 @@ Greek letters and subscripts are written out in code. Symbols marked
 |---|---|---|
 | u | `u` | Control action (manipulated variables), u = u_T + u_F + u_R |
 | u_T, u_F, u_R | `u_T`, `u_F`, `u_R` | Control actions of the tracking, feedforward and regulation controllers |
-| y | `y` | Measured output |
-| d | `d` | Measured disturbance |
-| ξ | `xi` | Unmeasured disturbance: white noise, the input to G_R |
-| w_T | `w_T` | Setpoint |
-| w_F, w_R | `w_F`, `w_R` | Setpoints of C_F and C_R: w_F = −y_F, w_R = −ŷ_R(k\|k), the filtered estimate of y_R (equal to y_R for a G_R) |
-| r_T, r_F, r_R | `r_T`, `r_F`, `r_R` | Reference trajectories (outputs of G_RT, G_RF, G_RR) |
-| y_T, y_F, y_R | `y_T`, `y_F`, `y_R` | Predicted effect of u (output of G_T) and of the measured disturbance d (output of G_F), and the estimated effect of the unmeasured disturbances, y_R = y − y_T − y_F |
+| y | `y` | Process output (the measurement y_m = y + noise is what the controller receives; the code's `y` is the measurement) |
+| d | `d` | Measured disturbance (its measurement d_m is exact in the current code) |
+| p | | Unmeasured disturbance, a physical signal entering the process anywhere |
+| ξ | `xi` | White noise, the input to G_R: a modelling construct inside the controller, not a physical signal |
+| w_T | `w_T` | Setpoint for y to track, current and future, w_T(k+i) |
+| w_F, w_R | `w_F`, `w_R` | Setpoints of C_F and C_R, to cancel the predicted effects: w_F = −ŷ_F, w_R = −ŷ_R(k\|k), the filtered estimate of y_R (equal to y_R for a G_R) |
+| r_T, r_F, r_R | `r_T`, `r_F`, `r_R` | Reference trajectories (outputs of G_RT, G_RF, G_RR): for y, and to cancel ŷ_F and ŷ_R |
+| y_T, y_F | `y_T`, `y_F` | Effects of u (output of G_T) and of d (output of G_F) on y |
+| y_R | `y_R` | Unexplained part of the output, y_R = y − y_T − y_F: the current effect of p on y, with measurement noise and model error |
+| ŷ_F(k+i\|k), ŷ_R(k+i\|k) | –, `y_R_pred` | Predicted effects of d and p on y over the horizon; ŷ_R(k\|k) is the filtered current value. ŷ_F isn't formed explicitly: C_F predicts r_F from d̄ directly (M_F, N_F) |
+| x̂(k\|k) | `x_R` (in `StepInfo`) | Current estimate of the estimator's states, given the measurements up to time k (now only the states of G_R or the regulation estimator) |
 | y_M | `y_M` | Total model output *(verify)* |
 | y_T-T, y_T-F, y_T-R | `y_TT`, `y_TF`, `y_TR` | Predicted effects of u_T, u_F and u_R on the output (outputs of the copy of G_T inside each controller) |
 | u_op, y_op, d_op | `u_op`, `y_op`, `d_op` | Operating points |
@@ -37,7 +41,7 @@ d̄ → `d_bar`.
 |---|---|---|
 | G_T | `G_T` | Process model, u → y |
 | G_F | `G_F` | Measured disturbance model, d → y |
-| G_R | `G_R` | Unmeasured disturbance model, ξ → y |
+| G_R | `G_R` | Model of the effect of p on y: a stochastic model, ξ → y_R |
 | G_RT, G_RF, G_RR | `G_RT`, `G_RF`, `G_RR` | Reference models for tracking, feedforward and regulation |
 | C_T, C_F, C_R | `C_T`, `C_F`, `C_R` | Tracking, feedforward and regulation controllers |
 | x_RT, x_RF | `x_RT`, `x_RF` | States of the tracking and feedforward reference predictors |
