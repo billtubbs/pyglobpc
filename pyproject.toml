@@ -28,6 +28,7 @@ dev = [
     "ipykernel",
     "matplotlib",
     "nbconvert",
+    "nbstripout",
     "pandas",
     "pytest",
     "quadprog",  # second QP solver, to check DAQP in the tests
