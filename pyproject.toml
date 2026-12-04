@@ -13,6 +13,8 @@ authors = [
 dependencies = [
     "control>=0.10",
     "numpy>=2.2",
+    "qpsolvers>=4",
+    "daqp",
     "scipy>=1.14",
 ]
 
@@ -28,6 +30,7 @@ dev = [
     "nbconvert",
     "pandas",
     "pytest",
+    "quadprog",  # second QP solver, to check DAQP in the tests
 ]
 
 [tool.setuptools.packages.find]

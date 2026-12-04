@@ -1,4 +1,4 @@
-"""Global Predictive Control (GlobPC), unconstrained.
+"""Global Predictive Control (GlobPC).
 
 Structure and notation follow Desbiens et al. (2016), sections 3 and 4
 (figure 4.3). The controller has three parts, each optional:
@@ -15,7 +15,10 @@ Structure and notation follow Desbiens et al. (2016), sections 3 and 4
 The reference models G_RF and G_RR set how quickly each disturbance
 effect is cancelled (1 = immediately).
 
-The control action is u = u_T + u_F + u_R. The calculations are pure
+The control action is u = u_T + u_F + u_R. Without constraints, each
+controller has a closed-form control law. With limits on u and its
+increments (``Constraints``), the three are solved together as one QP
+(see ``constraints``). The calculations are pure
 functions (``globpc_compute``, ``globpc_update``) of the parameters
 and state, which are NamedTuples of arrays. The ``GlobPC`` class holds
 them and provides the methods ``compute``, ``update`` and ``step``.
@@ -33,7 +36,17 @@ from typing import Any, NamedTuple
 
 import numpy as np
 
-from .estimation import LinearEstimator, output_pred_mat
+from .constraints import (
+    Constraints,
+    constrained_moves,
+    qp_params,
+    within_limits,
+)
+from .estimation import (
+    LinearEstimator,
+    output_pred_mat,
+    stochastic_estimator,
+)
 from .law import delta_mats, unconstrained_gains, weight_matrix
 from .models import (
     SSArrays,
@@ -44,13 +57,7 @@ from .models import (
     ss_series,
     static_gain,
 )
-from .prediction import (
-    future_sequence,
-    pred_mats,
-    ref_pred_mats,
-    stoch_pred_mats,
-    stoch_pred_update_mats,
-)
+from .prediction import future_sequence, pred_mats, ref_pred_mats
 
 
 @dataclass(frozen=True, eq=False)
@@ -79,6 +86,10 @@ class SubController:
         G_ref (model, optional): Reference model (G_RT, G_RF or G_RR),
             ny inputs and ny outputs, as a ``control.StateSpace`` object
             or (A, B, C, D) arrays. Default: identity (r = w).
+        priority (float): Weight of this controller's criterion in the
+            joint QP of a constrained controller. It matters only when a
+            constraint is active: the controllers with higher priority
+            give way less. Default 1.
     """
 
     Hp: int
@@ -86,6 +97,7 @@ class SubController:
     psi: Any = 1.0
     lam: Any = 0.0
     G_ref: Any = None
+    priority: float = 1.0
 
     def __post_init__(self):
         if self.Hp < 1:
@@ -94,6 +106,10 @@ class SubController:
             raise ValueError(
                 f"Hc must be between 1 and Hp, got Hc={self.Hc}, "
                 f"Hp={self.Hp}"
+            )
+        if not self.priority > 0:
+            raise ValueError(
+                f"priority must be positive, got {self.priority}"
             )
 
 
@@ -105,7 +121,9 @@ class SubParams(NamedTuple):
     E: np.ndarray  # Free response of the copy of G_T
     K_H: np.ndarray  # Control law gains, U = K_H H + K_u u(k-1)
     K_u: np.ndarray
-    M: np.ndarray  # Reference prediction: R = M x_ref + N W (or K, L)
+    G: np.ndarray  # Hessian of the criterion, F' Psi F + P' Lam P
+    priority: float
+    M: np.ndarray  # Reference prediction: R = M x_ref + N W
     N: np.ndarray
     A_ref: np.ndarray  # State update of the reference predictor
     B_ref: np.ndarray
@@ -116,8 +134,9 @@ class GlobPCParams(NamedTuple):
 
     G_T: SSArrays
     G_F: SSArrays | None
-    G_RR: SSArrays | None  # Filter giving r_R(k) from w_R(k) = -y_R(k)
-    est: LinearEstimator | None  # State estimator of C_R (scaled units)
+    G_RR: SSArrays | None  # Filter giving r_R(k) from w_R(k) = -y_R(k|k)
+    est: LinearEstimator | None  # State estimator of C_R (scaled units),
+    # given, or from G_R (stochastic_estimator)
     Phi: np.ndarray | None  # Its output predictions, Y_R = Phi x(k|k)
     T: SubParams | None
     F: SubParams | None
@@ -129,6 +148,7 @@ class GlobPCParams(NamedTuple):
     y_scale: np.ndarray
     d_scale: np.ndarray
     dt: float | None
+    qp: Any = None  # QPParams of a constrained controller, else None
 
 
 class GlobPCState(NamedTuple):
@@ -140,9 +160,10 @@ class GlobPCState(NamedTuple):
         x_TT, x_TF, x_TR: copies of G_T inside C_T, C_F and C_R.
         x_RT: reference model G_RT.
         x_RF: G_F, -1 and G_RF in series.
-        x_GRR: reference model G_RR (gives r_R from -y_R).
-        x_RR: stochastic predictor of -G_RR G_R, or, with a state
-            estimator, its prediction x(k|k-1).
+        x_GRR: reference model G_RR (gives r_R from w_R = -y_R(k|k),
+            the filtered estimate of y_R).
+        x_RR: state estimator of C_R (given, or from G_R), its
+            prediction x(k|k-1).
         u_T, u_F, u_R: previous control actions of C_T, C_F and C_R.
     """
 
@@ -176,21 +197,25 @@ class StepInfo(NamedTuple):
     d: np.ndarray
     w_R: np.ndarray
     r_R: np.ndarray
-    x_R: np.ndarray  # Estimator state x(k|k) (empty without estimator)
+    x_R: np.ndarray  # Estimator state x(k|k) (empty without C_R)
+    # Predicted effect of the unmeasured disturbances, y_R(k+i|k) =
+    # C A^i x(k|k) for i = 1, ..., Hp of C_R, shape (Hp, ny) (empty
+    # without C_R)
+    y_R_pred: np.ndarray
+    # Constraints: "none" (unconstrained controller), "inactive", "qp"
+    # or "clipped" (see constraints.constrained_moves)
+    qp_status: str = "none"
 
 
-def _sub_params(sub, G_T, ref, stochastic=False):
+def _sub_params(sub, G_T, ref):
     """Precompute the matrices of one controller.
 
     Args:
         sub (SubController): Tuning.
         G_T (SSArrays): Process model.
         ref (SSArrays): Model predicting the reference trajectory: G_RT
-            (input w_T), G_F, -1 and G_RF in series (input d), -G_RR G_R
-            (input xi) for the stochastic predictor, or G_RR (input w_R,
-            with lookahead) for regulation with a state estimator.
-        stochastic (bool): True for the regulation controller with the
-            stochastic predictor.
+            (input w_T), G_F, -1 and G_RF in series (input d), or G_RR
+            (input w_R = -y_R, with its predictions as lookahead).
     """
     nu, ny = G_T.nu, G_T.ny
     E, F = pred_mats(G_T.A, G_T.B, G_T.C, G_T.D, sub.Hp, sub.Hc)
@@ -198,13 +223,12 @@ def _sub_params(sub, G_T, ref, stochastic=False):
     Lam = weight_matrix(sub.lam, nu, sub.Hc)
     P, Q = delta_mats(nu, sub.Hc)
     K_H, K_u = unconstrained_gains(F, Psi, Lam, P, Q)
-    if stochastic:
-        M, N = stoch_pred_mats(ref.A, ref.B, ref.C, ref.D, sub.Hp)
-        A_ref, B_ref = stoch_pred_update_mats(ref.A, ref.B, ref.C, ref.D)
-    else:
-        M, N = ref_pred_mats(ref.A, ref.B, ref.C, ref.D, sub.Hp)
-        A_ref, B_ref = ref.A, ref.B
-    return SubParams(sub.Hp, sub.Hc, E, K_H, K_u, M, N, A_ref, B_ref)
+    G = F.T @ Psi @ F + P.T @ Lam @ P
+    M, N = ref_pred_mats(ref.A, ref.B, ref.C, ref.D, sub.Hp)
+    A_ref, B_ref = ref.A, ref.B
+    return SubParams(
+        sub.Hp, sub.Hc, E, K_H, K_u, G, sub.priority, M, N, A_ref, B_ref
+    )
 
 
 def _check_dt(models):
@@ -267,6 +291,7 @@ def globpc_params(
     y_scale=None,
     d_scale=None,
     estimator=None,
+    constraints=None,
 ):
     """Precompute the parameters of a GlobPC controller.
 
@@ -328,7 +353,10 @@ def globpc_params(
     if G_R is not None:
         G_R = _scale_model(G_R, y_scale, y_scale)
     est = None
-    if estimator is not None:
+    if G_R is not None:
+        # The stochastic predictor of G_R, as a state estimator
+        est = stochastic_estimator(G_R)
+    elif estimator is not None:
         # Same states, scaled outputs: C_s = S_y^-1 C, L_s = L S_y
         est = LinearEstimator(
             estimator.A,
@@ -345,19 +373,16 @@ def globpc_params(
     if C_F is not None:
         G_RF = _ref_model(C_F.G_ref, ny, dt, y_scale)
         F = _sub_params(C_F, G_T, ss_series(ss_scale(G_F, -1.0), G_RF))
-    if C_R is not None and est is not None:
+    if C_R is not None:
         G_RR = _ref_model(C_R.G_ref, ny, dt, y_scale)
         R = _sub_params(C_R, G_T, G_RR)
         Phi = output_pred_mat(est, C_R.Hp)
-    elif C_R is not None:
-        G_RR = _ref_model(C_R.G_ref, ny, dt, y_scale)
-        G_RRR = ss_series(ss_scale(G_R, -1.0), G_RR)
-        if np.linalg.matrix_rank(G_RRR.D) < ny:
-            raise ValueError(
-                "G_R and the regulation reference model G_RR must be "
-                "biproper (invertible D), for the stochastic predictor"
-            )
-        R = _sub_params(C_R, G_T, G_RRR, stochastic=True)
+
+    qp = None
+    if constraints is not None:
+        if not isinstance(constraints, Constraints):
+            raise TypeError("constraints must be a Constraints object")
+        qp = qp_params((T, F, R), nu, constraints, u_op, u_scale)
 
     return GlobPCParams(
         G_T,
@@ -375,6 +400,7 @@ def globpc_params(
         y_scale,
         d_scale,
         dt,
+        qp,
     )
 
 
@@ -395,13 +421,7 @@ def globpc_initial_state(params):
         x_RT=z(0 if params.T is None else params.T.A_ref.shape[0]),
         x_RF=z(0 if params.F is None else params.F.A_ref.shape[0]),
         x_GRR=z(0 if params.G_RR is None else params.G_RR.n),
-        x_RR=z(
-            0
-            if params.R is None
-            else params.est.n
-            if params.est is not None
-            else params.R.A_ref.shape[0]
-        ),
+        x_RR=z(0 if params.R is None else params.est.n),
         u_T=z(nu),
         u_F=z(nu),
         u_R=z(nu),
@@ -409,11 +429,10 @@ def globpc_initial_state(params):
 
 
 def _solve(sub, R, x_copy, u_prev):
-    """Unconstrained control action of one controller: the first move of
-    U = K_H (R - E x) + K_u u(k-1)."""
+    """Unconstrained control actions of one controller,
+    U = K_H (R - E x) + K_u u(k-1), all Hc moves."""
     H = R - sub.E @ x_copy
-    U = sub.K_H @ H + sub.K_u @ u_prev
-    return U[: u_prev.shape[0]]
+    return sub.K_H @ H + sub.K_u @ u_prev
 
 
 def globpc_compute(
@@ -450,6 +469,8 @@ def globpc_compute(
     else:
         d = np.zeros(0)
     zero_u = np.zeros(nu)
+    # Unconstrained moves of each controller, all Hc of them
+    U_T = U_F = U_R = None
 
     # Internal model: estimated effect of the unmeasured disturbances
     y_T = G_T.C @ state.x_T
@@ -461,48 +482,87 @@ def globpc_compute(
     y_R = y - y_T - y_F
 
     # Tracking
-    u_T = zero_u
     if params.T is not None:
         T = params.T
         wf = None if w_future is None else (
             _scaled(w_future, (-1, ny), p.y_op, p.y_scale)
         )
         R_T = T.M @ state.x_RT + T.N @ future_sequence(w, T.Hp, wf)
-        u_T = _solve(T, R_T, state.x_TT, state.u_T)
+        U_T = _solve(T, R_T, state.x_TT, state.u_T)
 
     # Feedforward
-    u_F = zero_u
     if params.F is not None:
         F = params.F
         df = None if d_future is None else (
             _scaled(d_future, (-1, G_F.nu), p.d_op, p.d_scale)
         )
         R_F = F.M @ state.x_RF + F.N @ future_sequence(d, F.Hp, df)
-        u_F = _solve(F, R_F, state.x_TF, state.u_F)
+        U_F = _solve(F, R_F, state.x_TF, state.u_F)
 
     # Regulation
-    u_R = zero_u
     w_R = -y_R
     r_R = np.zeros(ny)
     x_R = np.zeros(0)
+    Y_R = np.zeros(0)
     if params.R is not None:
         R = params.R
         G_RR = params.G_RR
-        r_R = G_RR.C @ state.x_GRR + G_RR.D @ w_R
+        # State estimator: correct with y_R(k), predict y_R(k+i), and
+        # pass -y_R(k|k), -y_R(k+1|k), ..., -y_R(k+Hp|k) through G_RR.
+        # The current value is the filtered estimate C x(k|k), not the
+        # measured y_R(k), so measurement noise the estimator removes
+        # doesn't reach G_RR. (For a G_R, the two are equal.)
         est = params.est
-        if est is None:
-            # Stochastic predictor of -G_RR G_R
-            R_R = R.M @ state.x_RR + R.N @ r_R
+        x_R = state.x_RR + est.L @ (y_R - est.C @ state.x_RR)
+        Y_R = params.Phi @ x_R
+        w_R = -(est.C @ x_R)
+        r_R = G_RR.C @ state.x_GRR + G_RR.D @ w_R
+        W_R = np.concatenate([w_R, -Y_R])
+        R_R = R.M @ state.x_GRR + R.N @ W_R
+        U_R = _solve(R, R_R, state.x_TR, state.u_R)
+
+    Us = [U_T, U_F, U_R]
+    qp_status = "none"
+    if p.qp is not None:
+        z_star = np.concatenate([U for U in Us if U is not None])
+        u_prev = state.u_T + state.u_F + state.u_R
+        if not within_limits(p.qp, u_prev):
+            raise RuntimeError(
+                f"u(k-1) = {p.u_op + p.u_scale * u_prev} is outside the "
+                "limits on u; the controller can't continue in automatic"
+            )
+        z, qp_status = constrained_moves(p.qp, z_star, u_prev)
+        Us = [None if sl is None else z[sl] for sl in p.qp.slices]
+    u_T, u_F, u_R = (zero_u if U is None else U[:nu] for U in Us)
+    if qp_status == "clipped":
+        # Solver failure: clip u, and assign the change as for an applied u
+        # different from the calculated one (see globpc_update)
+        u = np.clip(u_T + u_F + u_R, p.qp.u_min, p.qp.u_max)
+        diff = u - (u_T + u_F + u_R)
+        if params.R is not None:
+            u_R = u_R + diff
+        elif params.T is not None:
+            u_T = u_T + diff
         else:
-            # State estimator: correct with y_R(k), predict y_R(k+i),
-            # and pass -y_R(k), ..., -y_R(k+Hp) through G_RR
-            x_R = state.x_RR + est.L @ (y_R - est.C @ state.x_RR)
-            W_R = np.concatenate([w_R, -(params.Phi @ x_R)])
-            R_R = R.M @ state.x_GRR + R.N @ W_R
-        u_R = _solve(R, R_R, state.x_TR, state.u_R)
+            u_F = u_F + diff
 
     u = u_T + u_F + u_R
-    info = StepInfo(u, u_T, u_F, u_R, y_T, y_F, y_R, w, d, w_R, r_R, x_R)
+    info = StepInfo(
+        u,
+        u_T,
+        u_F,
+        u_R,
+        y_T,
+        y_F,
+        y_R,
+        w,
+        d,
+        w_R,
+        r_R,
+        x_R,
+        Y_R.reshape(-1, ny),
+        qp_status,
+    )
     return p.u_op + p.u_scale * u, info
 
 
@@ -518,7 +578,9 @@ def globpc_update(params, state, info, u_applied=None):
             difference from the calculated u(k) is assigned to the
             regulation controller (or, if there is none, to the tracking
             or feedforward controller), so that the copies of G_T still
-            add up to the applied u.
+            add up to the applied u. With constraints, an applied u
+            outside the limits on u is rejected (ValueError), and the
+            state is not changed.
 
     Returns:
         GlobPCState: State at time k+1.
@@ -527,6 +589,11 @@ def globpc_update(params, state, info, u_applied=None):
     u = info.u
     if u_applied is not None:
         u = _scaled(u_applied, G_T.nu, params.u_op, params.u_scale)
+        if params.qp is not None and not within_limits(params.qp, u):
+            raise ValueError(
+                f"applied u = {u_applied} is outside the limits on u; the "
+                "controller can't continue in automatic"
+            )
     u_T, u_F, u_R = info.u_T, info.u_F, info.u_R
     diff = u - (u_T + u_F + u_R)
     if params.R is not None:
@@ -557,19 +624,14 @@ def globpc_update(params, state, info, u_applied=None):
         x_TR = model_update(G_T.A, G_T.B, s.x_TR, u_R)
         G_RR = params.G_RR
         x_GRR = model_update(G_RR.A, G_RR.B, s.x_GRR, info.w_R)
-        if params.est is None:
-            x_RR = model_update(
-                params.R.A_ref, params.R.B_ref, s.x_RR, info.r_R
-            )
-        else:
-            x_RR = params.est.A @ info.x_R
+        x_RR = params.est.A @ info.x_R
     return GlobPCState(
         x_T, x_F, x_TT, x_TF, x_TR, x_RT, x_RF, x_GRR, x_RR, u_T, u_F, u_R
     )
 
 
 class GlobPC:
-    """Global Predictive Control (GlobPC), unconstrained.
+    """Global Predictive Control (GlobPC).
 
     Args:
         G_T (model): Process model, u -> y. Discrete-time, strictly
@@ -584,7 +646,9 @@ class GlobPC:
         G_R (model, optional): Unmeasured disturbance model, xi -> y,
             with ny inputs and outputs and an invertible D (biproper).
             Default when C_R is given: 1/(1 - q^-1) on each output, which
-            gives unfiltered bias correction, as in DMC.
+            gives unfiltered bias correction, as in DMC. Its stochastic
+            predictor is implemented as a state estimator
+            (``estimation.stochastic_estimator``).
         C_R (SubController, optional): Regulation controller. Without
             it, unmeasured disturbances are not rejected.
         estimator (LinearEstimator, optional): State estimator for the
@@ -598,6 +662,10 @@ class GlobPC:
         u_scale, y_scale, d_scale (array, optional): Scale factors, e.g.
             the spans of the variables. The weights psi and lam apply to
             the scaled variables (v - v_op) / v_scale. Default 1.
+        constraints (Constraints, optional): Limits on u and its
+            increments. The three controllers are then solved together
+            as one QP, with their priority weights. Default: none, the
+            unconstrained control laws.
 
     Example:
         >>> ctrl = GlobPC(G_T, C_T=SubController(Hp=10, Hc=2, lam=0.1),
@@ -620,8 +688,10 @@ class GlobPC:
         y_scale=None,
         d_scale=None,
         estimator=None,
+        constraints=None,
     ):
         self.C_T, self.C_F, self.C_R = C_T, C_F, C_R
+        self.constraints = constraints
         self.params = globpc_params(
             G_T,
             C_T,
@@ -636,6 +706,7 @@ class GlobPC:
             y_scale,
             d_scale,
             estimator,
+            constraints,
         )
         self.reset()
 

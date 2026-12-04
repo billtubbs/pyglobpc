@@ -19,7 +19,7 @@ Greek letters and subscripts are written out in code. Symbols marked
 | d | `d` | Measured disturbance |
 | ξ | `xi` | Unmeasured disturbance: white noise, the input to G_R |
 | w_T | `w_T` | Setpoint |
-| w_F, w_R | `w_F`, `w_R` | Setpoints of C_F and C_R: w_F = −y_F, w_R = −y_R |
+| w_F, w_R | `w_F`, `w_R` | Setpoints of C_F and C_R: w_F = −y_F, w_R = −ŷ_R(k\|k), the filtered estimate of y_R (equal to y_R for a G_R) |
 | r_T, r_F, r_R | `r_T`, `r_F`, `r_R` | Reference trajectories (outputs of G_RT, G_RF, G_RR) |
 | y_T, y_F, y_R | `y_T`, `y_F`, `y_R` | Predicted effect of u (output of G_T) and of the measured disturbance d (output of G_F), and the estimated effect of the unmeasured disturbances, y_R = y − y_T − y_F |
 | y_M | `y_M` | Total model output *(verify)* |
@@ -40,7 +40,8 @@ d̄ → `d_bar`.
 | G_R | `G_R` | Unmeasured disturbance model, ξ → y |
 | G_RT, G_RF, G_RR | `G_RT`, `G_RF`, `G_RR` | Reference models for tracking, feedforward and regulation |
 | C_T, C_F, C_R | `C_T`, `C_F`, `C_R` | Tracking, feedforward and regulation controllers |
-| x_RT, x_RF, x_RR | `x_RT`, `x_RF`, `x_RR` | States of the reference predictors |
+| x_RT, x_RF | `x_RT`, `x_RF` | States of the tracking and feedforward reference predictors |
+| x_RR | `x_RR` | State of the regulation estimator, x̂(k\|k−1) (in the course, of the stochastic predictor of −G_RR G_R) |
 
 ## Predictions and cost
 
@@ -50,6 +51,7 @@ d̄ → `d_bar`.
 | M_T, N_T | `M_T`, `N_T` | Tracking reference prediction, **R**_T = M_T x_RT + N_T w̄_T | 4.3.3 |
 | M_F, N_F | `M_F`, `N_F` | Feedforward reference prediction, **R**_F = M_F x_RF + N_F d̄ | 4.3.4 |
 | K_R, L_R | `K_R`, `L_R` | Stochastic predictor, **R**_R = K_R x_RR + L_R r_R(k) | 4.3.5 |
+| Φ | `Phi` | Predictions of y_R, Ŷ_R = Φ x̂(k\|k), filtered by G_RR to give **R**_R (replaces K_R, L_R in the code, same result) | |
 | H_P, H_C | `Hp`, `Hc` (per controller: `Hp_T`, `Hc_T`, ...) | Prediction and control horizons | 4 |
 | Ψ | `Psi` | Output weighting matrix | 4 |
 | Λ | `Lam` | Control weighting matrix | 4 |

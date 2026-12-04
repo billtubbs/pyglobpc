@@ -86,6 +86,21 @@ def test_dmc_disturbance_model_removes_offset():
     assert abs(Y[-1] - 1.0) < 1e-3  # and is removed
 
 
+def test_strictly_proper_regulation_reference_model():
+    """G_RR need not be biproper: with r_R(k+1) = a r_R(k) + (1 - a) w_R(k)
+    the disturbance is still removed, more slowly than with G_RR = 1."""
+    nT = 80
+    p = np.zeros(nT)
+    p[30:] = 0.5
+    Y = {}
+    for a in (0.0, 0.8):
+        C_R = SubController(Hp=10, Hc=2, lam=0.1, G_ref=first_order(a))
+        ctrl = GlobPC(G_T, C_R=C_R)
+        Y[a] = simulate(ctrl, (A_P, B_P, C_P), nT, p=p)["Y"][:, 0]
+    assert abs(Y[0.8][-1]) < 1e-3
+    assert abs(Y[0.8][35]) > abs(Y[0.0][35])
+
+
 def test_feedforward_cancels_measured_disturbance():
     """With G_F = G_T, G_RF = 1, lam = 0 and Hc = Hp, the feedforward
     cancels a measured disturbance exactly: u_F = -d."""
@@ -228,7 +243,20 @@ def test_errors():
     with pytest.warns(UserWarning, match="not stable"):
         GlobPC((1.0, 1.0, 1.0, 0.0), C_T=SubController(5, 2))
     with pytest.raises(ValueError, match="biproper"):
-        GlobPC(G_T, C_R=SubController(5, 2, G_ref=first_order(0.5)))
+        GlobPC(G_T, G_R=(1.0, 1.0, 1.0, 0.0, 1.0), C_R=SubController(5, 2))
     ctrl = GlobPC(G_T, C_T=SubController(5, 2))
     with pytest.raises(RuntimeError):
         ctrl.update()
+
+
+def test_predicted_disturbance_effect():
+    """StepInfo.y_R_pred holds the predictions y_R(k+1|k), ...,
+    y_R(k+Hp|k). With the default G_R = 1/(1 - q^-1) (DMC), the
+    estimated effect of the unmeasured disturbances is held constant."""
+    ctrl = GlobPC(G_T, C_R=SubController(Hp=6, Hc=2, lam=0.1))
+    for y in (0.0, 0.3, 0.5):
+        ctrl.step(np.array([y]))
+    info = ctrl.info
+    assert info.y_R_pred.shape == (6, 1)
+    assert np.allclose(info.y_R_pred, info.y_R)
+    assert abs(info.y_R[0]) > 0.1

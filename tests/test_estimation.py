@@ -8,10 +8,17 @@ from globpc import (
     GlobPC,
     LinearEstimator,
     SubController,
+    as_ss_arrays,
     disturbance_model,
     innovations_model,
     kalman_filter,
     output_pred_mat,
+    ref_pred_mats,
+    ss_scale,
+    ss_series,
+    stoch_pred_mats,
+    stoch_pred_update_mats,
+    stochastic_estimator,
 )
 
 # Two first-order lags in series, y1 the intermediate output, y2 the
@@ -104,8 +111,12 @@ def test_unit_gain_estimator_is_dmc_bias_correction():
 
 @pytest.mark.parametrize("a_ref", [None, 0.6])
 def test_estimator_equals_innovations_model(a_ref):
-    """The estimator and its innovations-form G_R give the same moves,
-    also with a regulation reference model and scaling."""
+    """The estimator and its innovations-form G_R give the same
+    predictions of y_R, also with scaling. With G_RR = 1 they give the
+    same moves. With a dynamic G_RR they don't: G_RR is fed the filtered
+    current value C x(k|k), which for the Kalman filter has part of the
+    measurement noise removed, while the innovations model has no
+    separate measurement noise and gives y_R(k) itself."""
     # G_RR = (1 - a) / (1 - a q^-1), biproper as the G_R route requires
     G_ref = (
         None
@@ -119,9 +130,16 @@ def test_estimator_equals_innovations_model(a_ref):
     ctrl_GR = GlobPC(G_y2, C_T=tun, C_R=tun, G_R=innovations_model(est),
                      **kwargs)
     noise = 0.01 * np.random.default_rng(0).normal(size=(50, 2))
-    _, U1, _ = simulate(ctrl_est, 50, w=0.3, noise=noise)
-    _, U2, _ = simulate(ctrl_GR, 50, w=0.3, noise=noise)
-    assert np.allclose(U1, U2, atol=1e-9)
+    _, U1, infos1 = simulate(ctrl_est, 50, w=0.3, noise=noise)
+    _, U2, infos2 = simulate(ctrl_GR, 50, w=0.3, noise=noise)
+    # The model is exact, so y_R doesn't depend on the moves
+    for i1, i2 in zip(infos1, infos2):
+        assert np.allclose(i1.y_R, i2.y_R, atol=1e-12)
+        assert np.allclose(i1.y_R_pred, i2.y_R_pred, atol=1e-9)
+    if a_ref is None:
+        assert np.allclose(U1, U2, atol=1e-9)
+    else:
+        assert not np.allclose(U1, U2, atol=1e-6)
 
 
 def test_input_disturbance_model_rejects_faster_and_estimates_states():
@@ -179,3 +197,55 @@ def test_estimator_argument_checks():
         GlobPC(G_y2, C_T=tun, estimator=est)
     with pytest.raises(ValueError, match="outputs"):
         GlobPC(G_2, C_R=tun, estimator=est)
+
+
+def test_stochastic_estimator_matches_course_predictor():
+    """The stochastic predictor of G_R, as a state estimator followed by
+    the reference model G_RR, gives the same predicted regulation
+    reference R_R as the course's predictor of -G_RR G_R
+    (stoch_pred_mats, section 4.3.5), and its output predictions are
+    those of the predictor of G_R alone."""
+    rng = np.random.default_rng(0)
+    ny, Hp, nT = 2, 6, 30
+    G_R = as_ss_arrays(
+        (
+            np.array([[1.0, 0.0, 0.0], [0.0, 0.7, 0.2], [0.0, 0.0, 0.5]]),
+            rng.normal(size=(3, ny)),
+            rng.normal(size=(ny, 3)),
+            np.array([[1.0, 0.3], [-0.2, 0.8]]),
+            1.0,
+        )
+    )
+    a = 0.6  # biproper G_RR, as the course's predictor requires
+    G_RR = as_ss_arrays(
+        (a * np.eye(ny), (1 - a) * np.eye(ny), np.eye(ny), 0.5 * np.eye(ny), 1)
+    )
+    est = stochastic_estimator(G_R)
+    Phi = output_pred_mat(est, Hp)
+    M, N = ref_pred_mats(G_RR.A, G_RR.B, G_RR.C, G_RR.D, Hp)
+
+    S = ss_series(ss_scale(G_R, -1.0), G_RR)  # -G_RR G_R
+    K, L = stoch_pred_mats(S.A, S.B, S.C, S.D, Hp)
+    A_s, B_s = stoch_pred_update_mats(S.A, S.B, S.C, S.D)
+    K_R, L_R = stoch_pred_mats(G_R.A, G_R.B, G_R.C, G_R.D, Hp)
+    A_r, B_r = stoch_pred_update_mats(G_R.A, G_R.B, G_R.C, G_R.D)
+
+    x_est, x_grr = np.zeros(est.n), np.zeros(G_RR.n)
+    x_s, x_r = np.zeros(S.n), np.zeros(G_R.n)
+    for _ in range(nT):
+        y_R = rng.normal(size=ny)
+        # Estimator route, as in globpc_compute
+        x_post = x_est + est.L @ (y_R - est.C @ x_est)
+        w_R = -y_R
+        R_new = M @ x_grr + N @ np.concatenate([w_R, -(Phi @ x_post)])
+        Y_new = Phi @ x_post
+        # Course route
+        r_R = G_RR.C @ x_grr + G_RR.D @ w_R
+        R_old = K @ x_s + L @ r_R
+        Y_old = K_R @ x_r + L_R @ y_R
+        assert np.allclose(R_new, R_old)
+        assert np.allclose(Y_new, Y_old)
+        x_est = est.A @ x_post
+        x_grr = G_RR.A @ x_grr + G_RR.B @ w_R
+        x_s = A_s @ x_s + B_s @ r_R
+        x_r = A_r @ x_r + B_r @ y_R

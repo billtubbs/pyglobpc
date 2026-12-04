@@ -6,6 +6,7 @@ of Desbiens et al., following the notation of the course notes
 2016). See PLAN.md and NOTATION.md.
 """
 
+from .constraints import Constraints, QPParams
 from .controller import (
     GlobPC,
     GlobPCParams,
@@ -23,6 +24,7 @@ from .estimation import (
     innovations_model,
     kalman_filter,
     output_pred_mat,
+    stochastic_estimator,
 )
 from .law import delta_mats, unconstrained_gains, weight_matrix
 from .models import (
@@ -45,6 +47,7 @@ from .prediction import (
 from .simulation import SimResults, simulate, to_dataframe
 
 __all__ = [
+    "Constraints",
     "GlobPC",
     "GlobPCParams",
     "GlobPCState",
@@ -52,6 +55,7 @@ __all__ = [
     "SSArrays",
     "SimResults",
     "StepInfo",
+    "QPParams",
     "SubController",
     "as_ss_arrays",
     "delta_mats",
@@ -75,6 +79,7 @@ __all__ = [
     "static_gain",
     "stoch_pred_mats",
     "stoch_pred_update_mats",
+    "stochastic_estimator",
     "to_dataframe",
     "unconstrained_gains",
     "weight_matrix",

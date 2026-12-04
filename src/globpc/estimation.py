@@ -8,8 +8,8 @@ stochastic predictor built from a disturbance model G_R (see
 ``prediction.stoch_pred_mats``). Here, the same job is done by a state
 estimator on a disturbance model with its own states, such as the
 process model augmented with integrated disturbances at its inputs
-(input disturbances) or outputs (output bias). Its state estimate
-gives the predictions
+(input disturbances) or outputs (output bias), or G_R itself
+(``stochastic_estimator``). Its state estimate gives the predictions
 
     y_R(k+i|k) = C A^i x(k|k),   i = 1, ..., Hp
 
@@ -18,9 +18,13 @@ the open-loop plant state estimate, so the plant states are estimated
 too: x(k) = x_T(k) + the first n_T states of x(k|k), a full-state
 estimator (see ``StepInfo.x_R``).
 
-For a stable process the two routes give the same predictions: a
-steady-state linear estimator is equivalent to the disturbance model
-G_R = C (qI - A)^-1 A L + I in innovations form (``innovations_model``).
+The two descriptions are interchangeable: a steady-state linear
+estimator is equivalent to the disturbance model
+G_R = C (qI - A)^-1 A L + I in innovations form (``innovations_model``),
+and the stochastic predictor of a biproper G_R is a linear estimator
+(``stochastic_estimator``). GlobPC uses the estimator form for both, so
+the predictions of y_R are always available, before they are filtered
+by the reference model G_RR.
 The estimator route is easier to design (disturbance locations and
 noise variances instead of a transfer function) and gives the state
 estimates for monitoring.
@@ -211,6 +215,40 @@ def innovations_model(est):
     """
     ny = est.ny
     return SSArrays(est.A, est.A @ est.L, est.C, np.eye(ny), est.dt)
+
+
+def stochastic_estimator(G_R):
+    """The linear estimator equivalent to the stochastic predictor of a
+    disturbance model G_R (course section 4.3.5).
+
+    G_R is x(k+1) = A x(k) + B xi(k), y(k) = C x(k) + D xi(k), driven by
+    white noise xi, with D square and invertible (biproper). The
+    predictor deduces xi(k) = D^-1 (y(k) - C x(k)) and predicts its
+    future values as zero. As an estimator, its state is [x; xi], with
+
+        A_e = [[A, B], [0, 0]],  C_e = [C, D],  L_e = [[0], [D^-1]]
+
+    so that x(k|k) = [x(k); xi(k)], with xi(k) deduced as above, and
+    y(k+i|k) = C_e A_e^i x(k|k) = C A^(i-1) (A x(k) + B xi(k)), the
+    predictions of ``prediction.stoch_pred_mats`` for G_R.
+
+    Args:
+        G_R (model): Disturbance model, as SSArrays, a
+            ``control.StateSpace`` object or (A, B, C, D) arrays.
+
+    Returns:
+        LinearEstimator: With n + ny states.
+    """
+    G = as_ss_arrays(G_R)
+    n, ny = G.n, G.ny
+    if G.D.shape != (ny, ny) or np.linalg.matrix_rank(G.D) < ny:
+        raise ValueError(
+            "G_R must be biproper: square, with an invertible D"
+        )
+    A = np.block([[G.A, G.B], [np.zeros((ny, n)), np.zeros((ny, ny))]])
+    C = np.hstack([G.C, G.D])
+    L = np.vstack([np.zeros((n, ny)), np.linalg.inv(G.D)])
+    return LinearEstimator(A, C, L, G.dt)
 
 
 def output_pred_mat(est, Hp):

@@ -85,8 +85,20 @@ Progress:
    - As implemented (1 Dec 2026): the Kalman filter runs directly in
      C_R as a state estimator on y_R = y − y_T − y_F, with predictions
      C·Aⁱ·x̂, instead of being converted to G_R. Its state is the same
-     correction z, the two routes give the same u, and G_R need not be
-     biproper. `innovations_model` gives the equivalent G_R.
+     correction z, the two routes give the same predictions of y_R (and
+     the same u when G_RR = 1), and G_R need not be biproper.
+     `innovations_model` gives the equivalent G_R.
+   - Since 3 Dec 2026, a G_R is also run as a state estimator
+     (`stochastic_estimator`: state [x; ξ], with ξ(k) = D⁻¹(y_R − C x)
+     and future ξ predicted as zero), so there is one regulation path:
+     estimate, predict ŷ_R(k+1), …, ŷ_R(k+Hp) = Φ x̂(k|k), then filter
+     through G_RR. G_RR is fed the filtered current value
+     ŷ_R(k|k) = C x̂(k|k), not the measured y_R(k), so measurement noise
+     removed by a Kalman filter doesn't reach it (for a G_R the two are
+     equal). The predictions of y_R are always available (needed
+     for output limits and useful for monitoring), and G_RR need not be
+     biproper. Tested against the course's predictor of −G_RR·G_R
+     (`stoch_pred_mats`), which is kept for reference.
 
 3. **One joint QP for the three controllers.**
    - Decision variables ū_T, ū_F, ū_R; cost J_T + J_F + J_R, each with
@@ -215,8 +227,10 @@ started [ ].
 
 ### Phase 2: disturbance models and Kalman filtering
 
-- [~] Direct G_R forms: any G_R can be given as a custom state-space
-  model, and `integrators()` gives 1/Δ (DMC, the default). Missing:
+- [~] Direct G_R forms: any biproper G_R can be given as a custom
+  state-space model, and `integrators()` gives 1/Δ (DMC, the default).
+  It runs as a state estimator (`stochastic_estimator`, see design
+  decision 2), so the reference model G_RR need not be biproper. Missing:
   helpers for the filtered step (1 − c·q⁻¹)/Δ, the ramp 1/Δ², and the
   T-filter with the CARIMA constructor.
 - [x] Kalman route, implemented as a state estimator in C_R rather than
@@ -228,34 +242,53 @@ started [ ].
   `innovations_model` for the equivalent G_R. Missing: disturbances on
   states, and ramp (double-integrated) disturbances.
 - [~] State estimates x̂(k|k): available as x_T(k) plus the first n_T
-  states of `StepInfo.x_R`, tested. Missing: x̂ as a direct controller
-  output (e.g. `GlobPC.x_hat`), and in the simulation results.
+  states of `StepInfo.x_R`, tested. The predicted effect of the
+  unmeasured disturbances over the horizon, ŷ_R(k+i|k), is in
+  `StepInfo.y_R_pred`. Missing: x̂ and its predicted trajectory as
+  direct controller outputs (e.g. `GlobPC.x_hat`), and in the
+  simulation results.
 
 ### Phase 3: constraints and economic terms
 
-Not started. Limits on u are applied only in the simulation harness
-(clipping, with applied-u feedback to the controller).
-
-- [ ] Joint QP with bounds on u and on Δu (Δu is linear in the decision
-  variables, so this costs little), over a chosen constraint horizon.
+- [x] Joint QP with bounds on u and on Δu, over a chosen constraint
+  horizon Hu (`Constraints`, module `constraints`). Each controller's
+  cost is ½(U_i − U_i*)' G_i (U_i − U_i*), so the QP reuses the
+  unconstrained solutions U_i* and Hessians G_i; the Hessian
+  blockdiag(ρ_i G_i) and the constraint matrix are precomputed. The QP
+  is solved only when the unconstrained solution violates a limit.
+  Solver: DAQP through qpsolvers (any qpsolvers backend can be chosen).
   The course's constrained GlobPC (§4.6) is the special case with the
   same horizons and weights for all three controllers, i.e. one cost
   with the error R_T − (Y_T − R_R − R_F).
 - [~] Shared-tuning option: passing the same `SubController` to more
   than one slot works in the unconstrained controller (tested by
-  superposition); merging them into one controller in the QP is still
-  to do.
-- [ ] Priority weights between J_T, J_F and J_R, which matter only when
-  a constraint is active (unconstrained, scaling one criterion has no
-  effect; with an active constraint, the relative scales decide which
-  objective gives way).
+  superposition) and in the joint QP (identical blocks give the same
+  total u as one merged controller). Merging them, to make the QP
+  smaller, is still to do.
+- [x] Priority weights between J_T, J_F and J_R
+  (`SubController.priority`), which matter only when a constraint is
+  active (unconstrained, scaling one criterion has no effect; with an
+  active constraint, the relative scales decide which objective gives
+  way).
+- [ ] Limits that change at run time (only the right-hand side of the
+  QP changes; at present the limits are fixed when the controller is
+  built). New limits that exclude the current u are rejected, as for
+  manual-to-automatic switching (see future phases).
 - [ ] Economic terms that keep the problem a QP: a linear cost on one or
   more MVs (e.g. energy use) and quadratic MV targets (u − u_target).
   Note: with a square plant and all outputs at setpoints, a cost on u
   only trades against tracking (giving an offset); it is useful when
   there are spare degrees of freedom (more MVs than outputs, or outputs
   allowed to float within limits).
-- [ ] Warm start; infeasibility detection and a fallback.
+- [~] Feasibility by design: invalid limits are rejected when the
+  controller is built (u_min > u_max, du_min > 0, du_max < 0, u_op
+  outside the limits), so holding u at u(k−1) always satisfies the
+  limits and the QP is always feasible. u(k−1) outside the limits on u
+  (an anomaly, e.g. an operator override) raises an error in `compute`,
+  and an applied u outside them is rejected by `update` without
+  changing the state. If the solver fails numerically, u is clipped
+  with a warning. `StepInfo.qp_status` reports "inactive", "qp" or
+  "clipped". Missing: warm start.
 
 ### Phase 4: tuning and assembly aids
 
@@ -271,6 +304,13 @@ Not started. Limits on u are applied only in the simulation harness
 
 ### Phase 5: output and state constraints
 
+- [ ] Limits on the predicted outputs. Like Δu, these are linear in the
+  decision variables (Y = E x + F U), so the problem stays a QP. They
+  apply to the total predicted output, G_T driven by the total u plus
+  the predicted disturbance effects ŷ_F(k+i) and ŷ_R(k+i), before the
+  reference models. ŷ_R(k+i) = Φ x̂(k|k) is already computed in C_R
+  (design decision 2); ŷ_F(k+i) needs a prediction from G_F alone with
+  the future d (C_F's prediction includes −1 and G_RF).
 - [ ] Soft constraints with slack variables, so the QP stays feasible.
 - [ ] State constraints using the estimated states x̂ (phase 2).
 
@@ -279,7 +319,9 @@ Not started. Limits on u are applied only in the simulation harness
 - [ ] Manual mode with bumpless transfer (initializing from u_man), and
   feeding back the applied u rather than the computed u after operator
   overrides. Applied-u feedback after clipping is done
-  (`update(u_applied)`).
+  (`update(u_applied)`). A request to switch to automatic with u
+  outside the limits on u is rejected: the controller stays in manual
+  and raises an error.
 - [ ] Nonlinear economic cost functions (would need an NLP solver, e.g.
   via CasADi).
 - [ ] Zone control and ranked output priorities.
@@ -309,8 +351,6 @@ Not started. Limits on u are applied only in the simulation harness
   (`controller.m`, `detpred.m`, `stopred.m`, `calcgh.m`, `multv.m`, not
   committed), run in Octave in a loop that replaces the Simulink
   diagram.
-- [ ] Unconstrained QP solution equals the closed-form solution
-  (phase 3).
 - [x] Superposition: three controllers with shared tuning give the same
   moves as one controller with the summed reference.
 - [~] DMC equivalence: GlobPC with G_R = 1/Δ reproduces the dmc-1980
@@ -321,8 +361,12 @@ Not started. Limits on u are applied only in the simulation harness
   gain matches python-control's `dlqe`.
 - [ ] Rossiter's GPC with a T-filter (Octave): unconstrained cross-check
   of the CARIMA constructor.
-- [ ] Constraints respected; solution unchanged while no constraint is
-  active (phase 3).
+- [x] Constraints (phase 3, `tests/test_constraints.py`): limits on u
+  and Δu respected; solution equal to the unconstrained one while no
+  limit is active; DAQP and quadprog agree; priority weights decide
+  which controller gives way; limits in engineering units; fallback
+  when the limits conflict. Missing: comparison with the course's
+  constrained GlobPC (§4.6) in Octave.
 - [~] Models built from different origins with python-control, to check
   the package doesn't depend on a particular realization: transfer
   functions are tested in model input; no closed-loop comparison yet.
