@@ -4,10 +4,20 @@ A Python implementation of Global Predictive Control (GlobPC), the
 model-based predictive control framework developed by André Desbiens
 and co-workers at Université Laval.
 
-**Status: under development.** So far the package has only the model
-input checks and the output prediction matrices. The controller itself
-is not implemented yet. See [PLAN.md](PLAN.md) for the planned features
-and progress.
+![GlobPC functional diagram](images/globpc_diagram.svg)
+
+*Functional diagram of GlobPC, adapted from Desbiens, Hodouin and Milot,
+Model-Based Predictive Control: A General Framework (2016, updated
+2020). For the symbols, see [NOTATION.md](NOTATION.md).*
+
+**Status: under development.** The controller works for linear MIMO
+processes: the three controllers with their reference models, optional
+lookahead on setpoints and measured disturbances, operating points and
+scaling, a choice of disturbance predictors (bias update, a stochastic
+disturbance model G_R, or a Kalman filter) and limits on u and Δu,
+solved as one QP with priority weights. Limits on outputs and states,
+limits that change at run time, manual mode and tuning aids are still to
+come. See [PLAN.md](PLAN.md) for the details and progress.
 
 ## What GlobPC is
 

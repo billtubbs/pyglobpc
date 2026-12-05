@@ -2,7 +2,8 @@
 
 The package follows the notation of the course notes (Desbiens et al.,
 *Model-Based Predictive Control: A General Framework*, Université Laval,
-2016, updated 2020) and Bill Tubbs's diagram:
+2016, updated 2020) and Bill Tubbs's diagram, adapted from Figure 3.9 of
+the course notes:
 
 ![GlobPC functional diagram](images/globpc_diagram.svg)
 
@@ -47,7 +48,36 @@ d̄ → `d_bar`.
 | x_RT, x_RF | `x_RT`, `x_RF` | States of the tracking and feedforward reference predictors |
 | x_RR | `x_RR` | State of the regulation estimator, x̂(k\|k−1) (in the course, of the stochastic predictor of −G_RR G_R) |
 
-## Predictions and cost
+## Predictions
+
+The disturbance predictor in the diagram above produces the predicted effects
+of the disturbances, ŷ_F(k+i|k) and ŷ_R(k+i|k), for i = 0, 1, ...,
+H_P. In both of the options below, y_R(k) is the part of the measured
+output that the models G_T and G_F don't explain, and d is held at its
+current value over the horizon (known future values can be given
+instead, with `d_future`). They differ in how y_R(k) is extrapolated.
+
+**Bias update** (the default, as in DMC): the current y_R(k) is held
+over the horizon. This is the case G_R = 1/(1 − q⁻¹), an integrator.
+
+![Bias update disturbance predictor](images/bias_update.svg)
+
+**Inverted stochastic disturbance model** (`G_R`, the stochastic
+predictor of the course): G_R⁻¹ reconstructs the white noise ξ̂(k) from
+y_R(k), and ŷ_R is the free response of G_R, with ξ(k+i) = 0 for i ≥ 1.
+
+![Inverted stochastic disturbance model predictor](images/inverted_stochastic.svg)
+
+**Kalman filter** (`estimator`, e.g. from `kalman_filter` and
+`disturbance_model`): a model of the disturbances, such as random walks
+at the inputs or outputs of G_T, with white process noise and
+measurement noise. At each step the filter corrects its prediction of
+the state with the new y_R(k), x̂(k|k) = x̂(k|k−1) + L (y_R(k) −
+C x̂(k|k−1)), with the gain L set by the noise covariances Q and R, and
+ŷ_R(k+i|k) = Φ x̂(k|k). Unlike the inverted model, it doesn't take
+y_R(k) as exact, so it filters out measurement noise. (The inverted
+model is the special case L = [0; D⁻¹], which trusts y_R(k) completely.)
+Diagram to come.
 
 | Course | Code | Meaning | Course section |
 |---|---|---|---|
@@ -55,8 +85,14 @@ d̄ → `d_bar`.
 | M_T, N_T | `M_T`, `N_T` | Tracking reference prediction, **R**_T = M_T x_RT + N_T w̄_T | 4.3.3 |
 | M_F, N_F | `M_F`, `N_F` | Feedforward reference prediction, **R**_F = M_F x_RF + N_F d̄ | 4.3.4 |
 | K_R, L_R | `K_R`, `L_R` | Stochastic predictor, **R**_R = K_R x_RR + L_R r_R(k) | 4.3.5 |
-| Φ | `Phi` | Predictions of y_R, Ŷ_R = Φ x̂(k\|k), filtered by G_RR to give **R**_R (replaces K_R, L_R in the code, same result) | |
-| H_P, H_C | `Hp`, `Hc` (per controller: `Hp_T`, `Hc_T`, ...) | Prediction and control horizons | 4 |
+| Φ | `Phi` | Predictions of y_R, Ŷ_R = Φ x̂(k\|k), filtered by G_RR to give **R**_R (replaces K_R, L_R in the code, same result for a G_R) | |
+| H_P | `Hp` (per controller: `Hp_T`, ...) | Prediction horizon | 4 |
+
+## Cost
+
+| Course | Code | Meaning | Course section |
+|---|---|---|---|
+| H_C | `Hc` (per controller: `Hc_T`, ...) | Control horizon | 4 |
 | Ψ | `Psi` | Output weighting matrix | 4 |
 | Λ | `Lam` | Control weighting matrix | 4 |
 | P, Q | `P`, `Q` | Matrices of the control weighting term (Pū − Q u(k−1)) | 4 |
