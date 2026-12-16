@@ -325,6 +325,16 @@ started [ ].
 - [ ] Nonlinear economic cost functions (would need an NLP solver, e.g.
   via CasADi).
 - [ ] Zone control and ranked output priorities.
+- [ ] Possible enhancement (not decided): Kalman filter in prediction
+  form, so the control decision can start before the measurement
+  arrives. Now `compute()` corrects the estimate with y(k) (filtering
+  form, gain K) and then optimizes, which assumes the computation time
+  is negligible. Instead, the controller would predict x̂(k|k−1) at the
+  end of step k−1, solve for u(k) during the sample interval and apply
+  it exactly at time k, then correct with y(k) for the next step (gain
+  of the prediction form, K_p = A K). The cost is a one-sample delay in
+  the feedback from y; only C_R is affected, since C_T and C_F don't use
+  y (C_F still needs d(k), unless it is predicted too).
 - [ ] Integrating processes (e.g. levels and inventories), the
   borderline case of the stable-plant restriction (see Out of scope):
   ramp disturbance models (the G_R helper for 1/Δ² and ramp

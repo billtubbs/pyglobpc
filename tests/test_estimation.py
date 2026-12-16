@@ -66,20 +66,20 @@ def test_disturbance_model_structure():
 
 def test_kalman_filter_random_walk_gain():
     """Random walk plus noise: P = (Q + sqrt(Q^2 + 4 Q R)) / 2 and
-    L = P / (P + R)."""
+    K = P / (P + R)."""
     Q, R = 0.3, 2.0
     est = kalman_filter((1.0, 1.0, 1.0, 0.0, 1.0), Q, R)
     P = (Q + np.sqrt(Q**2 + 4 * Q * R)) / 2
-    assert np.isclose(est.L[0, 0], P / (P + R))
+    assert np.isclose(est.K[0, 0], P / (P + R))
 
 
 def test_kalman_filter_matches_control_dlqe():
     M = disturbance_model(G_2, inputs=[0], outputs=[1])
     Q, R = np.diag([0.01, 0.002]), np.diag([0.1, 0.2])
     est = kalman_filter(M, Q, R)
-    # dlqe returns the gain of the predictor form, A L
-    L_pred, _, _ = control.dlqe(M.A, M.B, M.C, Q, R)
-    assert np.allclose(M.A @ est.L, L_pred)
+    # dlqe returns the gain of the predictor form, A K
+    K_pred, _, _ = control.dlqe(M.A, M.B, M.C, Q, R)
+    assert np.allclose(M.A @ est.K, K_pred)
 
 
 def test_kalman_filter_not_detectable():
@@ -98,7 +98,7 @@ def test_output_pred_mat():
 
 
 def test_unit_gain_estimator_is_dmc_bias_correction():
-    """An output random walk with gain L = 1 is unfiltered bias
+    """An output random walk with gain K = 1 is unfiltered bias
     correction, the default G_R = 1 / (1 - q^-1)."""
     tun = SubController(Hp=20, Hc=5, lam=0.1)
     est = LinearEstimator(np.eye(1), np.eye(1), np.eye(1), 1.0)
@@ -235,7 +235,7 @@ def test_stochastic_estimator_matches_course_predictor():
     for _ in range(nT):
         y_R = rng.normal(size=ny)
         # Estimator route, as in globpc_compute
-        x_post = x_est + est.L @ (y_R - est.C @ x_est)
+        x_post = x_est + est.K @ (y_R - est.C @ x_est)
         w_R = -y_R
         R_new = M @ x_grr + N @ np.concatenate([w_R, -(Phi @ x_post)])
         Y_new = Phi @ x_post

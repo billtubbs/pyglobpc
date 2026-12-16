@@ -95,13 +95,13 @@ $d$ stays in $y_R$.
 
 The regulation controller needs predictions of $y_R$ over its horizon.
 In pyglobpc they always come from a steady-state linear state estimator
-with state matrix $A_e$, output matrix $C_e$ and filter gain $L$. With
-$\hat{x}(k \vert k-1)$, the prediction of the estimator's state from the
-measurements up to $k-1$:
+with state matrix $A_e$, output matrix $C_e$ and filter gain $K$ (the
+gain of the filtering form). With $\hat{x}(k \vert k-1)$, the
+prediction of the estimator's state from the measurements up to $k-1$:
 
 $$
 \hat{x}(k \vert k) = \hat{x}(k \vert k-1)
-  + L\,\big(y_R(k) - C_e\,\hat{x}(k \vert k-1)\big)
+  + K\,\big(y_R(k) - C_e\,\hat{x}(k \vert k-1)\big)
 $$
 
 $$
@@ -131,7 +131,7 @@ $G_R$. As an estimator, its state is $[x;\ \xi]$, with
 $$
 A_e = \begin{bmatrix} A_\xi & B_\xi \\ 0 & 0 \end{bmatrix}, \qquad
 C_e = \begin{bmatrix} C_\xi & D_\xi \end{bmatrix}, \qquad
-L = \begin{bmatrix} 0 \\ D_\xi^{-1} \end{bmatrix}
+K = \begin{bmatrix} 0 \\ D_\xi^{-1} \end{bmatrix}
 $$
 
 This estimator trusts $y_R(k)$ completely:
@@ -150,7 +150,7 @@ x(k+1) = A_e\,x(k) + B_v\,v(k), \qquad y_R(k) = C_e\,x(k) + e(k)
 $$
 
 with covariances $Q_v$ and $R_e$. The gain is
-$L = P C_e^\top (C_e P C_e^\top + R_e)^{-1}$, where $P$ is the
+$K = P C_e^\top (C_e P C_e^\top + R_e)^{-1}$, where $P$ is the
 steady-state covariance of the prediction error, the solution of the
 discrete algebraic Riccati equation. `disturbance_model` builds such a
 model from $G_T$, with random-walk disturbances at chosen inputs or
@@ -425,7 +425,7 @@ equivalent, for the predictions of $y_R$, to the disturbance model in
 innovations form
 
 $$
-G_R(q) = C_e\,(qI - A_e)^{-1} A_e L + I
+G_R(q) = C_e\,(qI - A_e)^{-1} A_e K + I
 $$
 
 given to GlobPC as $G_R$. The tests check that both give the same

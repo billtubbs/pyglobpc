@@ -58,7 +58,7 @@ capital letters, e.g. `U_T`, `R_T`, `W_R`.
 | $A_d$, $B_d$, $C_d$, $D_d$ | `G_F.A`, ... | State-space matrices of $G_F$ (subscript: its input, $d$) *(pyglobpc)* |
 | $A_\xi$, $B_\xi$, $C_\xi$, $D_\xi$ | `G_R.A`, ... | State-space matrices of $G_R$ (subscript: its input, $\xi$) *(pyglobpc)* |
 | $A_{RT}$, $B_{RT}$, $C_{RT}$, $D_{RT}$ | | State-space matrices of $G_{RT}$; likewise $A_{RF}$, ... for the series connection of $G_F$, $-1$ and $G_{RF}$, and $A_{RR}$, ... for $G_{RR}$ |
-| $A_e$, $C_e$, $L$ | `est.A`, `est.C`, `est.L` | State matrix, output matrix and filter gain of the regulation estimator *(pyglobpc)* |
+| $A_e$, $C_e$, $K$ | `est.A`, `est.C`, `est.K` | State matrix, output matrix and filter gain of the regulation estimator. $K$ is the gain of the filtering form, $\hat{x}(k \vert k) = \hat{x}(k \vert k-1) + K(\dots)$; the gain of the prediction form is $A_e K$ *(pyglobpc)* |
 | $B_v$, $Q_v$, $R_e$ | `B`, `Q`, `R` (in `kalman_filter`) | Noise input matrix and covariances of the process and measurement noise of a Kalman filter's model; $Q_v$ and $R_e$ are not the $Q$ of the control increments *(pyglobpc)* |
 
 ## States

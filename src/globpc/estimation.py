@@ -20,7 +20,7 @@ estimator (see ``StepInfo.x_R``).
 
 The two descriptions are interchangeable: a steady-state linear
 estimator is equivalent to the disturbance model
-G_R = C (qI - A)^-1 A L + I in innovations form (``innovations_model``),
+G_R = C (qI - A)^-1 A K + I in innovations form (``innovations_model``),
 and the stochastic predictor of a biproper G_R is a linear estimator
 (``stochastic_estimator``). GlobPC uses the estimator form for both, so
 the predictions of y_R are always available, before they are filtered
@@ -49,7 +49,7 @@ class LinearEstimator(NamedTuple):
     With x(k|k-1) the prediction of the state at time k from the
     measurements up to k-1:
 
-        x(k|k) = x(k|k-1) + L (y(k) - C x(k|k-1))   (correction)
+        x(k|k) = x(k|k-1) + K (y(k) - C x(k|k-1))   (correction)
         x(k+1|k) = A x(k|k)                          (prediction)
 
     The model has no inputs: in GlobPC the estimator sees only y_R, the
@@ -58,13 +58,14 @@ class LinearEstimator(NamedTuple):
     Attributes:
         A (np.ndarray): State matrix, shape (n, n).
         C (np.ndarray): Output matrix, shape (ny, n).
-        L (np.ndarray): Filter gain, shape (n, ny).
+        K (np.ndarray): Filter gain (filtering form), shape (n, ny).
+            The gain of the prediction form is A K.
         dt (float or None): Sample time.
     """
 
     A: np.ndarray
     C: np.ndarray
-    L: np.ndarray
+    K: np.ndarray
     dt: float | None = None
 
     @property
@@ -172,7 +173,7 @@ def kalman_filter(model, Q, R):
             variances, or a matrix, size ny. Must be positive definite.
 
     Returns:
-        LinearEstimator: The filter, with gain L = P C' (C P C' + R)^-1,
+        LinearEstimator: The filter, with gain K = P C' (C P C' + R)^-1,
         where P is the steady-state covariance of the prediction error
         x(k) - x(k|k-1), the solution of the discrete algebraic Riccati
         equation (DARE).
@@ -189,32 +190,32 @@ def kalman_filter(model, Q, R):
             "detectable from the outputs (each disturbance must be "
             "distinguishable in y) and that R is positive definite"
         ) from err
-    L = P @ C.T @ np.linalg.inv(C @ P @ C.T + R)
-    # The prediction error x(k) - x(k|k-1) evolves with A - A L C. The
+    K = P @ C.T @ np.linalg.inv(C @ P @ C.T + R)
+    # The prediction error x(k) - x(k|k-1) evolves with A - A K C. The
     # DARE can return a solution even when an integrating disturbance is
     # not detectable, so check that the error dynamics are stable.
-    if np.max(np.abs(np.linalg.eigvals(A - A @ L @ C)), initial=0.0) >= 1.0:
+    if np.max(np.abs(np.linalg.eigvals(A - A @ K @ C)), initial=0.0) >= 1.0:
         raise ValueError(
             "the Kalman filter is not stable: check that the model is "
             "detectable from the outputs (e.g. no more integrating "
             "disturbances than outputs, each distinguishable in y)"
         )
-    return LinearEstimator(A, C, L, G.dt)
+    return LinearEstimator(A, C, K, G.dt)
 
 
 def innovations_model(est):
     """The disturbance model G_R equivalent to a steady-state linear
     estimator, in innovations form.
 
-    x(k+1|k) = A x(k|k-1) + A L e(k), y(k) = C x(k|k-1) + e(k), where
+    x(k+1|k) = A x(k|k-1) + A K e(k), y(k) = C x(k|k-1) + e(k), where
     e(k) = y(k) - C x(k|k-1) is the innovation. Given to GlobPC as G_R,
     its stochastic predictor gives the same predictions as the estimator.
 
     Returns:
-        SSArrays: G_R = C (qI - A)^-1 A L + I.
+        SSArrays: G_R = C (qI - A)^-1 A K + I.
     """
     ny = est.ny
-    return SSArrays(est.A, est.A @ est.L, est.C, np.eye(ny), est.dt)
+    return SSArrays(est.A, est.A @ est.K, est.C, np.eye(ny), est.dt)
 
 
 def stochastic_estimator(G_R):
@@ -226,7 +227,7 @@ def stochastic_estimator(G_R):
     predictor deduces xi(k) = D^-1 (y(k) - C x(k)) and predicts its
     future values as zero. As an estimator, its state is [x; xi], with
 
-        A_e = [[A, B], [0, 0]],  C_e = [C, D],  L_e = [[0], [D^-1]]
+        A_e = [[A, B], [0, 0]],  C_e = [C, D],  K_e = [[0], [D^-1]]
 
     so that x(k|k) = [x(k); xi(k)], with xi(k) deduced as above, and
     y(k+i|k) = C_e A_e^i x(k|k) = C A^(i-1) (A x(k) + B xi(k)), the
@@ -247,8 +248,8 @@ def stochastic_estimator(G_R):
         )
     A = np.block([[G.A, G.B], [np.zeros((ny, n)), np.zeros((ny, ny))]])
     C = np.hstack([G.C, G.D])
-    L = np.vstack([np.zeros((n, ny)), np.linalg.inv(G.D)])
-    return LinearEstimator(A, C, L, G.dt)
+    K = np.vstack([np.zeros((n, ny)), np.linalg.inv(G.D)])
+    return LinearEstimator(A, C, K, G.dt)
 
 
 def output_pred_mat(est, Hp):

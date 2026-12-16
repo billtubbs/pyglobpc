@@ -357,11 +357,11 @@ def globpc_params(
         # The stochastic predictor of G_R, as a state estimator
         est = stochastic_estimator(G_R)
     elif estimator is not None:
-        # Same states, scaled outputs: C_s = S_y^-1 C, L_s = L S_y
+        # Same states, scaled outputs: C_s = S_y^-1 C, K_s = K S_y
         est = LinearEstimator(
             estimator.A,
             estimator.C / y_scale[:, None],
-            estimator.L * y_scale[None, :],
+            estimator.K * y_scale[None, :],
             estimator.dt,
         )
 
@@ -513,7 +513,7 @@ def globpc_compute(
         # measured y_R(k), so measurement noise the estimator removes
         # doesn't reach G_RR. (For a G_R, the two are equal.)
         est = params.est
-        x_R = state.x_RR + est.L @ (y_R - est.C @ state.x_RR)
+        x_R = state.x_RR + est.K @ (y_R - est.C @ state.x_RR)
         Y_R = params.Phi @ x_R
         w_R = -(est.C @ x_R)
         r_R = G_RR.C @ state.x_GRR + G_RR.D @ w_R
