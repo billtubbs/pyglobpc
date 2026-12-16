@@ -325,6 +325,15 @@ started [ ].
 - [ ] Nonlinear economic cost functions (would need an NLP solver, e.g.
   via CasADi).
 - [ ] Zone control and ranked output priorities.
+- [ ] Integrating processes (e.g. levels and inventories), the
+  borderline case of the stable-plant restriction (see Out of scope):
+  ramp disturbance models (the G_R helper for 1/Δ² and ramp
+  disturbances in `disturbance_model`, both listed in Phase 2); a
+  warning that distinguishes integrating from unstable G_T (now both
+  give "G_T is not stable"); periodic realignment of the drifting
+  internal signals (x_T and the disturbance estimate grow in opposite
+  directions under a persistent load); validated with the inventory
+  example (Testing).
 - [ ] Saving and restoring (`to_dict()`/`from_dict()`, design
   decision 9).
 

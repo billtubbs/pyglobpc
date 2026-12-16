@@ -10,14 +10,15 @@ and co-workers at Université Laval.
 Model-Based Predictive Control: A General Framework (2016, updated
 2020). For the symbols, see [NOTATION.md](NOTATION.md).*
 
-**Status: under development.** The controller works for linear MIMO
-processes: the three controllers with their reference models, optional
-lookahead on setpoints and measured disturbances, operating points and
+**Status:** the controller is complete and tested for stable, linear
+MIMO processes (support for integrating processes is planned). It
+includes the three controllers with their reference models, lookahead on
+known future setpoints and measured disturbances, operating points and
 scaling, a choice of disturbance predictors (bias update, a stochastic
-disturbance model G_R, or a Kalman filter) and limits on u and Δu,
-solved as one QP with priority weights. Limits on outputs and states,
-limits that change at run time, manual mode and tuning aids are still to
-come. See [PLAN.md](PLAN.md) for the details and progress.
+disturbance model G_R, or a Kalman filter), and limits on u and Δu,
+solved as one QP with priority weights. Planned additions include limits
+on outputs and states, limits that change at run time, manual mode with
+bumpless transfer, and tuning aids; see [PLAN.md](PLAN.md).
 
 ## What GlobPC is
 
