@@ -325,18 +325,27 @@ setpoint, to the measured disturbance and to the unmeasured
 disturbances. This is the sense in which GlobPC has three degrees of
 freedom.
 
-Two different kinds of model run inside the controller:
+All the models inside the controller run open loop: none of their
+states is corrected by the measurements. The measurements enter only
+through $y_R$, which only the regulation controller $C_R$ uses.
 
-- Each copy $x_{Ti}$ is inside a feedback loop with its own controller:
-  $C_i$ computes $u_i$ from $x_{Ti}$, and $u_i$ drives $x_{Ti}$.
-- The process model $x_T$ runs open loop on the total $u$ and is never
-  corrected by the measurements (section 2).
+- Each copy $x_{Ti}$ is used by its controller $C_i$ at every time step
+  as the starting point of its predictions, to decide the next control
+  action $u_i(k)$. That action then advances the copy to
+  $x_{Ti}(k+1)$, the starting point at the next time step. Since
+  $x_{Ti}$ is driven only by its own controller's decisions, it stays
+  bounded as long as $C_i$ keeps the model's response to its reference
+  bounded.
+- The process model $x_T$ (section 2) is driven by the total $u$ and is
+  equal to the sum of the copies, $x_T = x_{TT} + x_{TF} + x_{TR}$.
 
-For a stable $G_T$, the open-loop model and the disturbance effects
-$y_F$ and $y_R$ stay bounded. For an unstable $G_T$ they can grow
-without bound even when $y$ is bounded, which is why GlobPC is
-restricted to stable processes (integrating processes need a ramp
-disturbance model; see [PLAN.md](PLAN.md#out-of-scope)).
+For a stable $G_T$, all these states and the disturbance effects $y_F$
+and $y_R$ stay bounded. For an unstable $G_T$, $y_R$ can grow without
+bound under a persistent disturbance even when $y$ is bounded. $C_R$
+then makes $y_{T\text{-}R}$ follow an unbounded reference, so $u_R$,
+$x_{TR}$ and $x_T$ grow too. This is why GlobPC is restricted to stable
+processes (integrating processes need a ramp disturbance model; see
+[PLAN.md](PLAN.md#out-of-scope)).
 
 If the control action applied differs from the one calculated (e.g.
 after clipping or an operator override), the difference is assigned to
