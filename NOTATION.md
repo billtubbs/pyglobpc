@@ -58,8 +58,8 @@ capital letters, e.g. `U_T`, `R_T`, `W_R`.
 | $A_d$, $B_d$, $C_d$, $D_d$ | `G_F.A`, ... | State-space matrices of $G_F$ (subscript: its input, $d$) *(pyglobpc)* |
 | $A_\xi$, $B_\xi$, $C_\xi$, $D_\xi$ | `G_R.A`, ... | State-space matrices of $G_R$ (subscript: its input, $\xi$) *(pyglobpc)* |
 | $A_{RT}$, $B_{RT}$, $C_{RT}$, $D_{RT}$ | | State-space matrices of $G_{RT}$; likewise $A_{RF}$, ... for the series connection of $G_F$, $-1$ and $G_{RF}$, and $A_{RR}$, ... for $G_{RR}$ |
-| $A_e$, $C_e$, $K$ | `est.A`, `est.C`, `est.K` | State matrix, output matrix and filter gain of the regulation estimator. $K$ is the gain of the filtering form, $\hat{x}(k \vert k) = \hat{x}(k \vert k-1) + K(\dots)$; the gain of the prediction form is $A_e K$ *(pyglobpc)* |
-| $B_v$, $Q_v$, $R_e$ | `B`, `Q`, `R` (in `kalman_filter`) | Noise input matrix and covariances of the process and measurement noise of a Kalman filter's model; $Q_v$ and $R_e$ are not the $Q$ of the control increments *(pyglobpc)* |
+| $A_e$, $C_e$, $K$ | `est.A`, `est.C`, `est.K` | State matrix, output matrix and filter gain of the regulation estimator. $K$ is the gain of the filtering form, $\hat{x}_e(k \vert k) = \hat{x}_e(k \vert k-1) + K(\dots)$; the gain of the prediction form is $A_e K$ *(pyglobpc)* |
+| $B_e$, $Q$, $R$, $P$ | `model.B`, `Q`, `R` (arguments of `kalman_filter`), `P` (local) | Process noise input matrix of the estimator's model (not part of `LinearEstimator`, which has no inputs), covariances of the process and measurement noise, and the steady-state covariance of the prediction error (the Riccati solution). In the Kalman filter only; not the increment matrices $P_i$, $Q_i$ or the reference predictions $\mathbf{R}_i$ *(pyglobpc)* |
 
 ## States
 
@@ -70,9 +70,10 @@ capital letters, e.g. `U_T`, `R_T`, `W_R`.
 | $x_{TT}$, $x_{TF}$, $x_{TR}$ | `x_TT`, `x_TF`, `x_TR` | States of the copies of $G_T$ inside $C_T$, $C_F$ and $C_R$, driven by $u_T$, $u_F$ and $u_R$ (course: $x_T$, $x_F$, $x_R$) *(pyglobpc)* |
 | $x_{RT}$, $x_{RF}$ | `x_RT`, `x_RF` | States of the tracking and feedforward reference predictors ($G_{RT}$; $G_F$, $-1$ and $G_{RF}$ in series) |
 | $x_{GRR}$ | `x_GRR` | State of the reference model $G_{RR}$, driven by $w_R$ *(pyglobpc)* |
-| $\hat{x}(k \vert k)$ | `x_R` (in `StepInfo`) | Current estimate of the regulation estimator's states, given the measurements up to time $k$ |
-| $\hat{x}(k \vert k-1)$, $x_{RR}$ | `x_RR` | Prediction of the estimator's states from the measurements up to $k-1$ (in the course, $x_{RR}$ is the state of the stochastic predictor of $-G_{RR} G_R$) |
-| $x_G$ | | States of $G_T$ inside a `disturbance_model`; $x_T + \hat{x}_G(k \vert k)$ is a corrected estimate of the process states *(pyglobpc)* |
+| $x_e$ | | State of the regulation estimator's model, whatever its design: $[x;\ \xi]$ for the inverted stochastic model, $[x_G;\ p_{in};\ p_{out}]$ for a `disturbance_model` *(pyglobpc)* |
+| $\hat{x}_e(k \vert k)$ | `x_R` (in `StepInfo`) | Current estimate of the regulation estimator's states, given the measurements up to time $k$ |
+| $\hat{x}_e(k \vert k-1)$, $x_{RR}$ | `x_RR` | Prediction of the estimator's states from the measurements up to $k-1$ (in the course, $x_{RR}$ is the state of the stochastic predictor of $-G_{RR} G_R$) |
+| $x_G$ | | The estimator's own copy of the states of $G_T$ inside a `disturbance_model` (the function augments any model $G$; GlobPC passes $G_T$), driven by $p_{in}$ only, not by $u$; $x_T + \hat{x}_G(k \vert k)$ is a corrected estimate of the process states *(pyglobpc)* |
 
 ## Predictions
 
@@ -102,7 +103,7 @@ and of the measurement noise. Diagram to come.
 | $M_F$, $N_F$ | `M_F`, `N_F` | Feedforward reference prediction, $\mathbf{R}_F = M_F\,x_{RF} + N_F\,\bar{d}$ | 4.3.4 |
 | $K_R$, $L_R$ | `K_R`, `L_R` | Stochastic predictor, $\mathbf{R}_R = K_R\,x_{RR} + L_R\,r_R(k)$ | 4.3.5 |
 | $M_R$, $N_R$ | `R.M`, `R.N` | Regulation reference prediction, $\mathbf{R}_R = M_R\,x_{GRR} + N_R\,\bar{w}_R$, with $\bar{w}_R$ from the estimator (replaces $K_R$, $L_R$ in the code, same result for a $G_R$) *(pyglobpc)* | |
-| $\Phi$ | `Phi` | Predictions of $y_R$, $\hat{\mathbf{Y}}_R = \Phi\,\hat{x}(k \vert k)$ *(pyglobpc)* | |
+| $\Phi$ | `Phi` | Predictions of $y_R$, $\hat{\mathbf{Y}}_R = \Phi\,\hat{x}_e(k \vert k)$ *(pyglobpc)* | |
 | $H_P$ | `Hp` (per controller: `Hp_T`, ...) | Prediction horizon; $H_{P,i}$ for controller $i$ | 4 |
 
 ## Cost

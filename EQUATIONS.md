@@ -96,25 +96,25 @@ $d$ stays in $y_R$.
 The regulation controller needs predictions of $y_R$ over its horizon.
 In pyglobpc they always come from a steady-state linear state estimator
 with state matrix $A_e$, output matrix $C_e$ and filter gain $K$ (the
-gain of the filtering form). With $\hat{x}(k \vert k-1)$, the
+gain of the filtering form). With $\hat{x}_e(k \vert k-1)$, the
 prediction of the estimator's state from the measurements up to $k-1$:
 
 $$
-\hat{x}(k \vert k) = \hat{x}(k \vert k-1)
-  + K\,\big(y_R(k) - C_e\,\hat{x}(k \vert k-1)\big)
+\hat{x}_e(k \vert k) = \hat{x}_e(k \vert k-1)
+  + K\,\big(y_R(k) - C_e\,\hat{x}_e(k \vert k-1)\big)
 $$
 
 $$
-\hat{y}_R(k+i \vert k) = C_e A_e^{\,i}\,\hat{x}(k \vert k),
+\hat{y}_R(k+i \vert k) = C_e A_e^{\,i}\,\hat{x}_e(k \vert k),
 \qquad i = 0, 1, \dots, H_{P,R}
 $$
 
 $$
-\hat{x}(k+1 \vert k) = A_e\,\hat{x}(k \vert k)
+\hat{x}_e(k+1 \vert k) = A_e\,\hat{x}_e(k \vert k)
 $$
 
 Stacking the predictions for $i = 1, \dots, H_{P,R}$ gives
-$\hat{\mathbf{Y}}_R = \Phi\,\hat{x}(k \vert k)$, with
+$\hat{\mathbf{Y}}_R = \Phi\,\hat{x}_e(k \vert k)$, with
 $\Phi = [C_e A_e;\ C_e A_e^2;\ \dots;\ C_e A_e^{H_{P,R}}]$.
 $\hat{y}_R(k \vert k)$ is the filtered estimate of the current value.
 
@@ -126,7 +126,7 @@ predictor, section 4.3.5). $G_R$ must be biproper ($D_\xi$ square and
 invertible). The noise is reconstructed as
 $\hat{\xi}(k) = D_\xi^{-1}\big(y_R(k) - C_\xi\,x(k)\big)$ and its future
 values are predicted as zero, so $\hat{y}_R$ is the free response of
-$G_R$. As an estimator, its state is $[x;\ \xi]$, with
+$G_R$. As an estimator, its state is $x_e = [x;\ \xi]$, with
 
 $$
 A_e = \begin{bmatrix} A_\xi & B_\xi \\ 0 & 0 \end{bmatrix}, \qquad
@@ -146,18 +146,18 @@ over the horizon.
 noise $v$, with measurement noise $e$:
 
 $$
-x(k+1) = A_e\,x(k) + B_v\,v(k), \qquad y_R(k) = C_e\,x(k) + e(k)
+x_e(k+1) = A_e\,x_e(k) + B_e\,v(k), \qquad y_R(k) = C_e\,x_e(k) + e(k)
 $$
 
-with covariances $Q_v$ and $R_e$. The gain is
-$K = P C_e^\top (C_e P C_e^\top + R_e)^{-1}$, where $P$ is the
+with covariances $Q$ and $R$. The gain is
+$K = P C_e^\top (C_e P C_e^\top + R)^{-1}$, where $P$ is the
 steady-state covariance of the prediction error, the solution of the
 discrete algebraic Riccati equation. `disturbance_model` builds such a
 model from $G_T$, with random-walk disturbances at chosen inputs or
 outputs of $G_T$:
 
 $$
-x = \begin{bmatrix} x_G \\ p_{in} \\ p_{out} \end{bmatrix}, \qquad
+x_e = \begin{bmatrix} x_G \\ p_{in} \\ p_{out} \end{bmatrix}, \qquad
 \begin{aligned}
 x_G(k+1) &= A\,x_G(k) + B_{in}\,p_{in}(k) \\
 p(k+1) &= p(k) + v(k) \\
@@ -166,9 +166,13 @@ y_R(k) &= C\,x_G(k) + D_{in}\,p_{in}(k) + E_{out}\,p_{out}(k) + e(k)
 $$
 
 where $B_{in}$ and $D_{in}$ are the columns of $B$ and $D$ for the
-chosen inputs, and $E_{out}$ selects the chosen outputs. Since this
-model contains a copy of $G_T$'s states, $x_T(k) + \hat{x}_G(k \vert k)$
-is an estimate of the process states, corrected by the measurements.
+chosen inputs, and $E_{out}$ selects the chosen outputs. $x_G$ is the
+estimator's own copy of $G_T$'s states. It has no input $u$, because
+$y_R$ already excludes the effect of $u$: $x_G$ is driven only by the
+input disturbances, so it represents their effect on the process
+states, the difference between the process states and the open-loop
+model $x_T$. So $x_T(k) + \hat{x}_G(k \vert k)$ is an estimate of the
+process states, corrected by the measurements.
 
 ## 4. The three controllers
 
@@ -361,7 +365,7 @@ x_{Ti}(k+1) &= A\,x_{Ti}(k) + B\,u_i(k), && i \in \{T, F, R\} \\
 x_{RT}(k+1) &= A_{RT}\,x_{RT}(k) + B_{RT}\,w_T(k) \\
 x_{RF}(k+1) &= A_{RF}\,x_{RF}(k) + B_{RF}\,d(k) \\
 x_{GRR}(k+1) &= A_{RR}\,x_{GRR}(k) + B_{RR}\,w_R(k) \\
-\hat{x}(k+1 \vert k) &= A_e\,\hat{x}(k \vert k)
+\hat{x}_e(k+1 \vert k) &= A_e\,\hat{x}_e(k \vert k)
 \end{aligned}
 $$
 

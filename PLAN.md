@@ -325,6 +325,17 @@ started [ ].
 - [ ] Nonlinear economic cost functions (would need an NLP solver, e.g.
   via CasADi).
 - [ ] Zone control and ranked output priorities.
+- [ ] Measurement noise on the measured disturbance, d_m = d + noise.
+  Now d(k) is treated as exact: it drives G_F and C_F directly, so noise
+  on d_m passes through C_F into u (amplified when G_RF is fast or the
+  feedforward has lead) and through y_F into y_R. Two options:
+  1. Filter d_m (e.g. a low-pass filter) before it is used. Simple and
+     keeps the GlobPC structure, at the cost of slower feedforward.
+  2. Estimate d with the Kalman filter: add d (and the states of G_F) to
+     the estimator's model, with d_m as an extra measurement, so d is
+     estimated from both d_m and y, and C_F uses the estimate. More
+     powerful, but G_F no longer runs open loop on the measured d, so
+     feedforward and regulation become partly coupled.
 - [ ] Possible enhancement (not decided): Kalman filter in prediction
   form, so the control decision can start before the measurement
   arrives. Now `compute()` corrects the estimate with y(k) (filtering
