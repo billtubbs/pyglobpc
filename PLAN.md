@@ -328,13 +328,34 @@ started [ ].
 - [ ] Saving and restoring (`to_dict()`/`from_dict()`, design
   decision 9).
 
+### Documentation
+
+- [ ] Diagram of the Kalman filter disturbance predictor (Bill to
+  draw), to go in NOTATION.md beside the bias update and inverted
+  stochastic model diagrams ("Diagram to come").
+
 ## Out of scope
 
 - Model construction and conversion (transfer functions, ARX,
   continuous time, delays): use python-control or casadi-models.
 - Nonlinear models and nonlinear MPC; adaptive or gain-scheduled models.
 - Unstable plants; integrating plants only through ramp disturbance
-  models, with a warning if G_T is not stable.
+  models, with a warning if G_T is not stable. The reason is GlobPC's
+  structure, not MPC or the state estimator. Feedforward and regulation
+  targets are the open-loop effects of the disturbances (y_F, and y_R
+  with r_R = −G_RR y_R), and for an unstable plant these grow without
+  bound even when y is bounded. A Kalman filter's estimation error is
+  stable (A − LC), but x_T and its correction δx̂ each still grow; only
+  their sum is right. The copies of G_T inside C_T, C_F and C_R are not
+  the problem, since each is in a loop with its own controller.
+  Integrating plants are the borderline case: the open-loop effects grow
+  linearly, a ramp disturbance model removes the offset, but y_T and y_R
+  drift in opposite directions and long runs would need realignment.
+  Remedy for unstable plants: pre-stabilize, with an inner loop (e.g. a
+  level controller manipulating the flow, with GlobPC manipulating its
+  setpoint) or with u = −Kx + v inside the controller, optimizing v.
+  Muske and Rawlings (1993) handle unstable plants with an observer and
+  a terminal equality constraint on the unstable modes.
 - System identification.
 - A separate steady-state target optimization layer (LP or RTO).
 - Time-varying Kalman filter, multi-rate sampling, missing measurements.
@@ -361,6 +382,38 @@ started [ ].
   gain matches python-control's `dlqe`.
 - [ ] Rossiter's GPC with a T-filter (Octave): unconstrained cross-check
   of the CARIMA constructor.
+- [ ] Inventory example (integrating plant): replicate the
+  production-inventory simulations of Schwartz and Rivera (2010), "A
+  process control approach to tactical inventory management in
+  production-inventory systems", *Int. J. Production Economics* 125,
+  111–124. Plant y = K e^{−θs}/s · u − e^{−θ_F s}/s · d_F − 1/s · d_U
+  (net stock, factory starts, forecast and unforecast demand), with
+  K = 0.95, θ = 3 days, θ_F = 5 days, daily samples. Their
+  three-degree-of-freedom IMC structure (Fig. 4) maps one-to-one onto
+  GlobPC (q_r, q_F, q_d ↔ C_T, C_F, C_R; p̃, p̃_d ↔ G_T, G_F). Cases to
+  compare with their figures:
+  - Fig. 5 (feedback only) and Fig. 6 (with the demand forecast as a
+    measured disturbance, `d_future`): setpoint step, forecast demand
+    step, then stochastic unforecast demand.
+  - Figs. 9 and 10: their MPC with anticipation and constraints
+    (Q_e = 1, Q_Δu = 5, p = 10, m = 5).
+  - Bias update (G_R = 1/Δ) against a ramp disturbance model. A step in
+    d_U is a ramp at the integrating output, so the bias update should
+    leave an offset; their q_d uses a Type-2 filter for the same reason.
+  Also illustrates why GlobPC accepts integrating plants only with ramp
+  disturbance models (see Out of scope).
+  - Cascade variant: an inner replenishment rule (order-up-to, or the
+    smoothing rule of Dejonckheere et al. that the paper compares
+    against in Fig. 11), i.e. a proportional level controller on the
+    inventory, with GlobPC manipulating its setpoint. GlobPC then sees a
+    stable plant. Compare with GlobPC manipulating factory starts
+    directly; the factory starts limits become output constraints
+    (Phase 5).
+  The three-degree-of-freedom
+  IMC system was previously simulated in Simulink with Rivera's model
+  (not in this repository, and with different parameters from the
+  paper: θ = 10, θ_F = 20); it can be rerun with the paper's values to
+  give reference responses.
 - [x] Constraints (phase 3, `tests/test_constraints.py`): limits on u
   and Δu respected; solution equal to the unconstrained one while no
   limit is active; DAQP and quadprog agree; priority weights decide

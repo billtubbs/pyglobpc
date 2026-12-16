@@ -7,95 +7,127 @@ the course notes:
 
 ![GlobPC functional diagram](images/globpc_diagram.svg)
 
-Greek letters and subscripts are written out in code. Symbols marked
-*(verify)* have not yet been checked against the course notes.
+The equations that use these symbols are in [EQUATIONS.md](EQUATIONS.md).
+
+In the tables, the Symbol column gives the mathematical symbol and the
+Code column the Python name. Greek letters and subscripts are written
+out in code. Symbols are those of the course notes unless marked
+*(pyglobpc)*, for symbols the course doesn't have or uses differently.
+Symbols marked *(verify)* have not yet been checked against the course
+notes.
 
 ## Signals
 
-| Course | Code | Meaning |
-|---|---|---|
-| u | `u` | Control action (manipulated variables), u = u_T + u_F + u_R |
-| u_T, u_F, u_R | `u_T`, `u_F`, `u_R` | Control actions of the tracking, feedforward and regulation controllers |
-| y | `y` | Process output (the measurement y_m = y + noise is what the controller receives; the code's `y` is the measurement) |
-| d | `d` | Measured disturbance (its measurement d_m is exact in the current code) |
-| p | | Unmeasured disturbance, a physical signal entering the process anywhere |
-| ξ | `xi` | White noise, the input to G_R: a modelling construct inside the controller, not a physical signal |
-| w_T | `w_T` | Setpoint for y to track, current and future, w_T(k+i) |
-| w_F, w_R | `w_F`, `w_R` | Setpoints of C_F and C_R, to cancel the predicted effects: w_F = −ŷ_F, w_R = −ŷ_R(k\|k), the filtered estimate of y_R (equal to y_R for a G_R) |
-| r_T, r_F, r_R | `r_T`, `r_F`, `r_R` | Reference trajectories (outputs of G_RT, G_RF, G_RR): for y, and to cancel ŷ_F and ŷ_R |
-| y_T, y_F | `y_T`, `y_F` | Effects of u (output of G_T) and of d (output of G_F) on y |
-| y_R | `y_R` | Unexplained part of the output, y_R = y − y_T − y_F: the current effect of p on y, with measurement noise and model error |
-| ŷ_F(k+i\|k), ŷ_R(k+i\|k) | –, `y_R_pred` | Predicted effects of d and p on y over the horizon; ŷ_R(k\|k) is the filtered current value. ŷ_F isn't formed explicitly: C_F predicts r_F from d̄ directly (M_F, N_F) |
-| x̂(k\|k) | `x_R` (in `StepInfo`) | Current estimate of the estimator's states, given the measurements up to time k (now only the states of G_R or the regulation estimator) |
-| y_M | `y_M` | Total model output *(verify)* |
-| y_T-T, y_T-F, y_T-R | `y_TT`, `y_TF`, `y_TR` | Predicted effects of u_T, u_F and u_R on the output (outputs of the copy of G_T inside each controller) |
-| u_op, y_op, d_op | `u_op`, `y_op`, `d_op` | Operating points |
-| u_man | `u_man` | Manual control action |
+| Symbol | Code | Meaning |
+| --- | --- | --- |
+| $u$ | `u` | Control action (manipulated variables), $u = u_T + u_F + u_R$ |
+| $u_T$, $u_F$, $u_R$ | `u_T`, `u_F`, `u_R` | Control actions of the tracking, feedforward and regulation controllers |
+| $y$ | `y` | Process output (the measurement $y_m = y$ + noise is what the controller receives; the code's `y` is the measurement) |
+| $d$ | `d` | Measured disturbance (its measurement $d_m$ is exact in the current code) |
+| $p$ | | Unmeasured disturbance, a physical signal entering the process anywhere |
+| $\xi$ | `xi` | White noise, the input to $G_R$: a modelling construct inside the controller, not a physical signal |
+| $w_T$ | `w_T` | Setpoint for $y$ to track, current and future, $w_T(k+i)$ |
+| $w_F$, $w_R$ | `w_F`, `w_R` | Setpoints of $C_F$ and $C_R$, to cancel the predicted effects: $w_F = -\hat{y}_F$, $w_R = -\hat{y}_R(k \vert k)$, the filtered estimate of $y_R$ (equal to $y_R$ for a $G_R$) |
+| $r_T$, $r_F$, $r_R$ | `r_T`, `r_F`, `r_R` | Reference trajectories (outputs of $G_{RT}$, $G_{RF}$, $G_{RR}$): for $y$, and to cancel $\hat{y}_F$ and $\hat{y}_R$ |
+| $y_T$, $y_F$ | `y_T`, `y_F` | Effects of $u$ (output of $G_T$) and of $d$ (output of $G_F$) on $y$ |
+| $y_R$ | `y_R` | Unexplained part of the output, $y_R = y - y_T - y_F$: the current effect of $p$ on $y$, with measurement noise and model error |
+| $\hat{y}_F(k+i \vert k)$, $\hat{y}_R(k+i \vert k)$ | –, `y_R_pred` | Predicted effects of $d$ and $p$ on $y$ over the horizon; $\hat{y}_R(k \vert k)$ is the filtered current value. $\hat{y}_F$ isn't formed explicitly: $C_F$ predicts $r_F$ from $\bar{d}$ directly ($M_F$, $N_F$) |
+| $\hat{\xi}(k)$ | | Reconstructed white noise, $\hat{\xi}(k) = D_\xi^{-1}(y_R(k) - C_\xi x(k))$, in the inverted stochastic disturbance model |
+| $y_{T\text{-}T}$, $y_{T\text{-}F}$, $y_{T\text{-}R}$ | `y_TT`, `y_TF`, `y_TR` | Predicted effects of $u_T$, $u_F$ and $u_R$ on the output (outputs of the copy of $G_T$ inside each controller) |
+| $u_{op}$, $y_{op}$, $d_{op}$ | `u_op`, `y_op`, `d_op` | Operating points |
+| $u_{scale}$, $y_{scale}$, $d_{scale}$ | `u_scale`, `y_scale`, `d_scale` | Scale factors: all signals are scaled deviations, e.g. $(y - y_{op}) / y_{scale}$ *(pyglobpc)* |
+| $u_{man}$ | | Manual control action (manual mode not implemented yet; see PLAN.md) |
+| $v$, $e$ | | Process noise and measurement noise of a Kalman filter's disturbance model *(pyglobpc)* |
+| $p_{in}$, $p_{out}$ | | Random-walk disturbances at chosen inputs and outputs of $G_T$, the states added by `disturbance_model` *(pyglobpc)* |
 
-Stacked future values over a horizon have a bar in the course and the
-suffix `_bar` in code, e.g. ū_T → `u_bar_T`, w̄_T → `w_bar_T`,
-d̄ → `d_bar`.
+Stacked future values over a horizon have a bar in the course, e.g.
+$\bar{u}_T$, $\bar{w}_T$, $\bar{d}$, and stacked predictions are in
+bold, e.g. $\mathbf{Y}$, $\mathbf{R}_T$. In code, stacked vectors have
+capital letters, e.g. `U_T`, `R_T`, `W_R`.
 
 ## Models and controllers
 
-| Course | Code | Meaning |
-|---|---|---|
-| G_T | `G_T` | Process model, u → y |
-| G_F | `G_F` | Measured disturbance model, d → y |
-| G_R | `G_R` | Model of the effect of p on y: a stochastic model, ξ → y_R |
-| G_RT, G_RF, G_RR | `G_RT`, `G_RF`, `G_RR` | Reference models for tracking, feedforward and regulation |
-| C_T, C_F, C_R | `C_T`, `C_F`, `C_R` | Tracking, feedforward and regulation controllers |
-| x_RT, x_RF | `x_RT`, `x_RF` | States of the tracking and feedforward reference predictors |
-| x_RR | `x_RR` | State of the regulation estimator, x̂(k\|k−1) (in the course, of the stochastic predictor of −G_RR G_R) |
+| Symbol | Code | Meaning |
+| --- | --- | --- |
+| $G_T$ | `G_T` | Process model, $u \to y$ |
+| $G_F$ | `G_F` | Measured disturbance model, $d \to y$ |
+| $G_R$ | `G_R` | Model of the effect of $p$ on $y$: a stochastic model, $\xi \to y_R$ |
+| $G_{RT}$, $G_{RF}$, $G_{RR}$ | `G_RT`, `G_RF`, `G_RR` | Reference models for tracking, feedforward and regulation |
+| $C_T$, $C_F$, $C_R$ | `C_T`, `C_F`, `C_R` | Tracking, feedforward and regulation controllers |
+| $A$, $B$, $C$ | `G_T.A`, `G_T.B`, `G_T.C` | State-space matrices of $G_T$ ($D = 0$: $G_T$ must be strictly proper) |
+| $A_d$, $B_d$, $C_d$, $D_d$ | `G_F.A`, ... | State-space matrices of $G_F$ (subscript: its input, $d$) *(pyglobpc)* |
+| $A_\xi$, $B_\xi$, $C_\xi$, $D_\xi$ | `G_R.A`, ... | State-space matrices of $G_R$ (subscript: its input, $\xi$) *(pyglobpc)* |
+| $A_{RT}$, $B_{RT}$, $C_{RT}$, $D_{RT}$ | | State-space matrices of $G_{RT}$; likewise $A_{RF}$, ... for the series connection of $G_F$, $-1$ and $G_{RF}$, and $A_{RR}$, ... for $G_{RR}$ |
+| $A_e$, $C_e$, $L$ | `est.A`, `est.C`, `est.L` | State matrix, output matrix and filter gain of the regulation estimator *(pyglobpc)* |
+| $B_v$, $Q_v$, $R_e$ | `B`, `Q`, `R` (in `kalman_filter`) | Noise input matrix and covariances of the process and measurement noise of a Kalman filter's model; $Q_v$ and $R_e$ are not the $Q$ of the control increments *(pyglobpc)* |
+
+## States
+
+| Symbol | Code | Meaning |
+| --- | --- | --- |
+| $x_T$ | `x_T` | State of the process model $G_T$, driven by the applied $u$ (open loop). *(pyglobpc: in the course, $x_T$ is the state of the copy of $G_T$ inside $C_T$, here $x_{TT}$)* |
+| $x_F$ | `x_F` | State of the measured disturbance model $G_F$. *(pyglobpc: in the course, $x_F$ is the state of the copy of $G_T$ inside $C_F$, here $x_{TF}$)* |
+| $x_{TT}$, $x_{TF}$, $x_{TR}$ | `x_TT`, `x_TF`, `x_TR` | States of the copies of $G_T$ inside $C_T$, $C_F$ and $C_R$, driven by $u_T$, $u_F$ and $u_R$ (course: $x_T$, $x_F$, $x_R$) *(pyglobpc)* |
+| $x_{RT}$, $x_{RF}$ | `x_RT`, `x_RF` | States of the tracking and feedforward reference predictors ($G_{RT}$; $G_F$, $-1$ and $G_{RF}$ in series) |
+| $x_{GRR}$ | `x_GRR` | State of the reference model $G_{RR}$, driven by $w_R$ *(pyglobpc)* |
+| $\hat{x}(k \vert k)$ | `x_R` (in `StepInfo`) | Current estimate of the regulation estimator's states, given the measurements up to time $k$ |
+| $\hat{x}(k \vert k-1)$, $x_{RR}$ | `x_RR` | Prediction of the estimator's states from the measurements up to $k-1$ (in the course, $x_{RR}$ is the state of the stochastic predictor of $-G_{RR} G_R$) |
+| $x_G$ | | States of $G_T$ inside a `disturbance_model`; $x_T + \hat{x}_G(k \vert k)$ is a corrected estimate of the process states *(pyglobpc)* |
 
 ## Predictions
 
-The disturbance predictor in the diagram above produces the predicted effects
-of the disturbances, ŷ_F(k+i|k) and ŷ_R(k+i|k), for i = 0, 1, ...,
-H_P. In both of the options below, y_R(k) is the part of the measured
-output that the models G_T and G_F don't explain, and d is held at its
-current value over the horizon (known future values can be given
-instead, with `d_future`). They differ in how y_R(k) is extrapolated.
+The disturbance predictor produces the predicted effects of the
+disturbances over the horizon. pyglobpc has three options, described
+with their equations in [EQUATIONS.md, section 3](EQUATIONS.md#3-disturbance-predictor):
 
-**Bias update** (the default, as in DMC): the current y_R(k) is held
-over the horizon. This is the case G_R = 1/(1 − q⁻¹), an integrator.
+**Bias update** (the default, as in DMC): the current $y_R(k)$ is held
+over the horizon.
 
 ![Bias update disturbance predictor](images/bias_update.svg)
 
-**Inverted stochastic disturbance model** (`G_R`, the stochastic
-predictor of the course): G_R⁻¹ reconstructs the white noise ξ̂(k) from
-y_R(k), and ŷ_R is the free response of G_R, with ξ(k+i) = 0 for i ≥ 1.
+**Inverted stochastic disturbance model** (`G_R`, the course's
+stochastic predictor): $G_R^{-1}$ reconstructs $\hat{\xi}(k)$ from
+$y_R(k)$, and $\hat{y}_R$ is the free response of $G_R$.
 
 ![Inverted stochastic disturbance model predictor](images/inverted_stochastic.svg)
 
 **Kalman filter** (`estimator`, e.g. from `kalman_filter` and
-`disturbance_model`): a model of the disturbances, such as random walks
-at the inputs or outputs of G_T, with white process noise and
-measurement noise. At each step the filter corrects its prediction of
-the state with the new y_R(k), x̂(k|k) = x̂(k|k−1) + L (y_R(k) −
-C x̂(k|k−1)), with the gain L set by the noise covariances Q and R, and
-ŷ_R(k+i|k) = Φ x̂(k|k). Unlike the inverted model, it doesn't take
-y_R(k) as exact, so it filters out measurement noise. (The inverted
-model is the special case L = [0; D⁻¹], which trusts y_R(k) completely.)
-Diagram to come.
+`disturbance_model`): filters $y_R(k)$ with a model of the disturbances
+and of the measurement noise. Diagram to come.
 
-| Course | Code | Meaning | Course section |
-|---|---|---|---|
-| E, F | `E`, `F` | Output prediction, **Y** = E x(k) + F ū | 4.3.2 |
-| M_T, N_T | `M_T`, `N_T` | Tracking reference prediction, **R**_T = M_T x_RT + N_T w̄_T | 4.3.3 |
-| M_F, N_F | `M_F`, `N_F` | Feedforward reference prediction, **R**_F = M_F x_RF + N_F d̄ | 4.3.4 |
-| K_R, L_R | `K_R`, `L_R` | Stochastic predictor, **R**_R = K_R x_RR + L_R r_R(k) | 4.3.5 |
-| Φ | `Phi` | Predictions of y_R, Ŷ_R = Φ x̂(k\|k), filtered by G_RR to give **R**_R (replaces K_R, L_R in the code, same result for a G_R) | |
-| H_P | `Hp` (per controller: `Hp_T`, ...) | Prediction horizon | 4 |
+| Symbol | Code | Meaning | Course section |
+| --- | --- | --- | --- |
+| $E$, $F$ | `E`, `F` | Output prediction, $\mathbf{Y} = E\,x(k) + F\,\bar{u}$; one pair per controller, $E_i$, $F_i$ | 4.3.2 |
+| $M_T$, $N_T$ | `M_T`, `N_T` | Tracking reference prediction, $\mathbf{R}_T = M_T\,x_{RT} + N_T\,\bar{w}_T$ | 4.3.3 |
+| $M_F$, $N_F$ | `M_F`, `N_F` | Feedforward reference prediction, $\mathbf{R}_F = M_F\,x_{RF} + N_F\,\bar{d}$ | 4.3.4 |
+| $K_R$, $L_R$ | `K_R`, `L_R` | Stochastic predictor, $\mathbf{R}_R = K_R\,x_{RR} + L_R\,r_R(k)$ | 4.3.5 |
+| $M_R$, $N_R$ | `R.M`, `R.N` | Regulation reference prediction, $\mathbf{R}_R = M_R\,x_{GRR} + N_R\,\bar{w}_R$, with $\bar{w}_R$ from the estimator (replaces $K_R$, $L_R$ in the code, same result for a $G_R$) *(pyglobpc)* | |
+| $\Phi$ | `Phi` | Predictions of $y_R$, $\hat{\mathbf{Y}}_R = \Phi\,\hat{x}(k \vert k)$ *(pyglobpc)* | |
+| $H_P$ | `Hp` (per controller: `Hp_T`, ...) | Prediction horizon; $H_{P,i}$ for controller $i$ | 4 |
 
 ## Cost
 
-| Course | Code | Meaning | Course section |
-|---|---|---|---|
-| H_C | `Hc` (per controller: `Hc_T`, ...) | Control horizon | 4 |
-| Ψ | `Psi` | Output weighting matrix | 4 |
-| Λ | `Lam` | Control weighting matrix | 4 |
-| P, Q | `P`, `Q` | Matrices of the control weighting term (Pū − Q u(k−1)) | 4 |
+| Symbol | Code | Meaning | Course section |
+| --- | --- | --- | --- |
+| $J_T$, $J_F$, $J_R$ | | Criteria of the three controllers | 4.4 |
+| $H_C$ | `Hc` (per controller: `Hc_T`, ...) | Control horizon; $H_{C,i}$ for controller $i$ | 4 |
+| $\Psi$ | `Psi` | Output weighting matrix | 4 |
+| $\Lambda$ | `Lam` | Control weighting matrix | 4 |
+| $P$, $Q$ | `P`, `Q` | Matrices of the control increments, $P\bar{u} - Q\,u(k-1)$ | 4 |
+| $H_T$, $H_F$, $H_R$ | `H` (in `law`) | Part of the error that doesn't depend on the moves, $H_i = \mathbf{R}_i - E_i\,x_{Ti}(k)$ | 4.4 |
+| $G_i$ | `G` (in `SubParams`) | Hessian of a criterion, $F_i^\top \Psi_i F_i + P_i^\top \Lambda_i P_i$ (not a model) *(pyglobpc)* | |
+| $K_{H,i}$, $K_{u,i}$ | `K_H`, `K_u` | Gains of the unconstrained control law, $\bar{u}_i^{*} = K_{H,i} H_i + K_{u,i}\,u_i(k-1)$ *(pyglobpc)* | |
+| $\bar{u}_i^{*}$ | `U_T`, `U_F`, `U_R` | Unconstrained optimal moves of controller $i$ *(pyglobpc)* | |
+
+## Constraints
+
+| Symbol | Code | Meaning |
+| --- | --- | --- |
+| $u_{min}$, $u_{max}$ | `u_min`, `u_max` | Limits on the total control action $u$ |
+| $\Delta u_{min}$, $\Delta u_{max}$ | `du_min`, `du_max` | Limits on the increments $u(k) - u(k-1)$ *(pyglobpc)* |
+| $H_u$ | `Hu` | Constraint horizon *(pyglobpc)* |
+| $\rho_T$, $\rho_F$, $\rho_R$ | `priority` | Priority weights of the criteria in the joint QP *(pyglobpc)* |
+| $z$ | `z` | Decision variables of the joint QP, $z = [\bar{u}_T;\ \bar{u}_F;\ \bar{u}_R]$ *(pyglobpc)* |
 
 ## Equivalents in the 2000 paper
 
@@ -103,12 +135,12 @@ Desbiens, Hodouin and Plamondon (2000) use a different notation. The
 main differences:
 
 | 2000 paper | Course / code |
-|---|---|
-| G̃ (model inside the controller) | G_T |
-| G_v (measured disturbance model) | G_F |
-| G_ξ (unmeasured disturbance model) | G_R |
-| G_T, G_F, G_R (reference models) | G_RT, G_RF, G_RR |
-| Q (weighting filter on u) | Δ |
+| --- | --- |
+| $\tilde{G}$ (model inside the controller) | $G_T$ |
+| $G_v$ (measured disturbance model) | $G_F$ |
+| $G_\xi$ (unmeasured disturbance model) | $G_R$ |
+| $G_T$, $G_F$, $G_R$ (reference models) | $G_{RT}$, $G_{RF}$, $G_{RR}$ |
+| $Q$ (weighting filter on $u$) | $\Delta$ |
 
-In the paper G_T and G_R are reference models; in the course and the
+In the paper $G_T$ and $G_R$ are reference models; in the course and the
 code they are the process and disturbance models.

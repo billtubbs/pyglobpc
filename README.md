@@ -46,7 +46,8 @@ separately.
   filter, with state estimates available for monitoring.
 - Constraints on the manipulated variables, with the three controllers
   solved together in one quadratic program.
-- Notation that follows the course notes; see [NOTATION.md](NOTATION.md).
+- Notation that follows the course notes; see [NOTATION.md](NOTATION.md)
+  for the symbols and [EQUATIONS.md](EQUATIONS.md) for the equations.
 
 ## Installation and tests
 
