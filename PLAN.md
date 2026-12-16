@@ -360,9 +360,9 @@ started [ ].
 
 ### Documentation
 
-- [ ] Diagram of the Kalman filter disturbance predictor (Bill to
-  draw), to go in NOTATION.md beside the bias update and inverted
-  stochastic model diagrams ("Diagram to come").
+- [x] Diagram of the Kalman filter disturbance predictor
+  (`images/state_estimator.svg`), in NOTATION.md beside the bias update
+  and inverted stochastic model diagrams.
 
 ## Out of scope
 

@@ -58,6 +58,7 @@ capital letters, e.g. `U_T`, `R_T`, `W_R`.
 | $A_d$, $B_d$, $C_d$, $D_d$ | `G_F.A`, ... | State-space matrices of $G_F$ (subscript: its input, $d$) *(pyglobpc)* |
 | $A_\xi$, $B_\xi$, $C_\xi$, $D_\xi$ | `G_R.A`, ... | State-space matrices of $G_R$ (subscript: its input, $\xi$) *(pyglobpc)* |
 | $A_{RT}$, $B_{RT}$, $C_{RT}$, $D_{RT}$ | | State-space matrices of $G_{RT}$; likewise $A_{RF}$, ... for the series connection of $G_F$, $-1$ and $G_{RF}$, and $A_{RR}$, ... for $G_{RR}$ |
+| $G_e$ | | The regulation estimator's model, whatever its design (e.g. an augmented model from `disturbance_model`), with state $x_e$ *(pyglobpc)* |
 | $A_e$, $C_e$, $K$ | `est.A`, `est.C`, `est.K` | State matrix, output matrix and filter gain of the regulation estimator. $K$ is the gain of the filtering form, $\hat{x}_e(k \vert k) = \hat{x}_e(k \vert k-1) + K(\dots)$; the gain of the prediction form is $A_e K$ *(pyglobpc)* |
 | $B_e$, $Q$, $R$, $P$ | `model.B`, `Q`, `R` (arguments of `kalman_filter`), `P` (local) | Process noise input matrix of the estimator's model (not part of `LinearEstimator`, which has no inputs), covariances of the process and measurement noise, and the steady-state covariance of the prediction error (the Riccati solution). In the Kalman filter only; not the increment matrices $P_i$, $Q_i$ or the reference predictions $\mathbf{R}_i$ *(pyglobpc)* |
 
@@ -94,7 +95,9 @@ $y_R(k)$, and $\hat{y}_R$ is the free response of $G_R$.
 
 **Kalman filter** (`estimator`, e.g. from `kalman_filter` and
 `disturbance_model`): filters $y_R(k)$ with a model of the disturbances
-and of the measurement noise. Diagram to come.
+and of the measurement noise.
+
+![Kalman filter disturbance predictor](images/state_estimator.svg)
 
 | Symbol | Code | Meaning | Course section |
 | --- | --- | --- | --- |
