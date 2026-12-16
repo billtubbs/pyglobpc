@@ -31,7 +31,9 @@ it uses three, each minimized by its own controller:
 - **Feedforward** (C_F): u_F is designed to cancel the predicted effect
   of the measured disturbances.
 - **Regulation** (C_R): u_R is designed to cancel the estimated effect
-  of the unmeasured disturbances, using a stochastic model of them.
+  of the unmeasured disturbances, predicted over the horizon based on a
+  disturbance model (a simple bias update, a stochastic disturbance
+  model G_R, or a Kalman filter).
 
 The control action is the sum of the three. Each controller has its own
 reference model, horizons and weights, so the setpoint response and the
@@ -61,6 +63,22 @@ source .venv/bin/activate
 pip install -e ".[dev]"
 pytest
 ```
+
+## Development
+
+This package was developed by Bill Tubbs with Claude Code, Anthropic's
+AI coding assistant, using the Claude Opus 5.5 model (November–December
+2026). Most of the code and documentation was written by Claude under
+Bill's direction and review. Bill set the design, the notation and the
+features. The implementation was checked against reference
+implementations (the course's MATLAB functions, run in Octave, and
+published examples such as the DMC furnace case of Cutler and Ramaker)
+and is covered by unit tests of cases with known results. Commits made
+with Claude's help are marked with a `Co-Authored-By` line.
+
+## Licence
+
+MIT; see [LICENSE](LICENSE).
 
 ## References
 
