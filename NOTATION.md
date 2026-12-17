@@ -66,8 +66,8 @@ capital letters, e.g. `U_T`, `R_T`, `W_R`.
 
 | Symbol | Code | Meaning |
 | --- | --- | --- |
-| $x_T$ | `x_T` | State of the process model $G_T$, driven by the applied $u$ (open loop). *(pyglobpc: in the course, $x_T$ is the state of the copy of $G_T$ inside $C_T$, here $x_{TT}$)* |
-| $x_F$ | `x_F` | State of the measured disturbance model $G_F$. *(pyglobpc: in the course, $x_F$ is the state of the copy of $G_T$ inside $C_F$, here $x_{TF}$)* |
+| $x_T$ | `x_T` | State of the process model $G_T$, driven by the applied $u$ (open loop). In the course, $x_T$ is the state of the copy of $G_T$ inside $C_T$, here $x_{TT}$ *(pyglobpc)* |
+| $x_F$ | `x_F` | State of the measured disturbance model $G_F$. In the course, $x_F$ is the state of the copy of $G_T$ inside $C_F$, here $x_{TF}$ *(pyglobpc)* |
 | $x_{TT}$, $x_{TF}$, $x_{TR}$ | `x_TT`, `x_TF`, `x_TR` | States of the copies of $G_T$ inside $C_T$, $C_F$ and $C_R$, driven by $u_T$, $u_F$ and $u_R$ (course: $x_T$, $x_F$, $x_R$) *(pyglobpc)* |
 | $x_{RT}$, $x_{RF}$ | `x_RT`, `x_RF` | States of the tracking and feedforward reference predictors ($G_{RT}$; $G_F$, $-1$ and $G_{RF}$ in series) |
 | $x_{GRR}$ | `x_GRR` | State of the reference model $G_{RR}$, driven by $w_R$ *(pyglobpc)* |

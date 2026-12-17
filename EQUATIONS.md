@@ -198,7 +198,7 @@ $$
 $$
 
 where $\mathbf Y_i$ stacks $y_{T\text{-}i}(k+1), \dots,
-y_{T\text{-}i}(k+H_{P,i})$ and $\bar{u}_i$ stacks $u_i(k), \dots,
+y_{T\text{-}i}(k+H_{P,i})$ and $\bar u_i$ stacks $u_i(k), \dots,
 u_i(k+H_{C,i}-1)$. For example, for $H_P = 3$ and $H_C = 2$:
 
 $$
